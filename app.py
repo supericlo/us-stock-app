@@ -1988,7 +1988,6 @@ with st.sidebar:
 # ==========================================
 st.markdown(f"""
 <div class="right-top-logo">
-    <img src="https://www.gkhaw.com/favicon.ico" class="right-logo-img" onerror="this.src='https://via.placeholder.com/45x45?text=GK'">
     <div class="right-logo-text">
         <div class="right-logo-title">自己學。專業美股選股器</div>
         <div class="right-logo-sub">Professional Stock Screener</div>
