@@ -4,6 +4,7 @@ import pandas as pd
 import numpy as np
 import time
 from datetime import datetime, timedelta
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import plotly.graph_objects as go
 import plotly.express as px
 from typing import List, Dict, Optional
@@ -25,11 +26,11 @@ import os
 import requests
 from bs4 import BeautifulSoup
 
-# 设置 matplotlib 字体
+# 設置 matplotlib 字體
 plt.rcParams['font.sans-serif'] = ['Arial', 'DejaVu Sans']
 plt.rcParams['axes.unicode_minus'] = False
 
-# 页面配置
+# 頁面配置
 st.set_page_config(
     page_title="專業美股診斷終端 - 專業版", 
     layout="wide", 
@@ -37,7 +38,7 @@ st.set_page_config(
 )
 
 # ==========================================
-# 1. CSS 样式（完整保留您的原始样式）
+# 1. CSS 樣式（完整保留原始樣式）
 # ==========================================
 st.markdown("""
     <style>
@@ -226,7 +227,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # ==========================================
-# 2. 辅助函数 - 创建区块标题
+# 2. 輔助函數 - 創建區塊標題
 # ==========================================
 def create_section_header(icon: str, title_cn: str, title_en: str):
     st.markdown(f"""
@@ -241,7 +242,7 @@ def create_section_header(icon: str, title_cn: str, title_en: str):
     """, unsafe_allow_html=True)
 
 # ==========================================
-# 3. 数据定义（SECTOR_INDUSTRY_MAP, SECTOR_INDUSTRY_MAP_EN）
+# 3. 數據定義（SECTOR_INDUSTRY_MAP, SECTOR_INDUSTRY_MAP_EN）
 # ==========================================
 SECTOR_INDUSTRY_MAP = {
     "科技": ["半導體", "軟體 - 基礎設施", "軟體 - 應用", "軟體 - 網路", "電腦硬體", "消費電子", "資訊科技服務", "電子元件"],
@@ -268,11 +269,11 @@ SECTOR_INDUSTRY_MAP_EN = {
     "Energy": ["Oil & Gas E&P", "Oil & Gas Integrated", "Oil & Gas Midstream", "Oil & Gas Refining & Marketing", "Oil & Gas Equipment & Services", "Renewable Energy", "Coal"],
     "Basic Materials": ["Chemicals", "Gold", "Silver", "Copper", "Steel", "Aluminum", "Fertilizers & Agricultural Chemicals", "Construction Materials"],
     "Real Estate": ["REIT - Office", "REIT - Industrial", "REIT - Retail", "REIT - Residential", "REIT - Healthcare", "REIT - Specialized", "Real Estate Services"],
-    "Utilities": ["Utilities - Regulated Electric", "Utilities - Regulated Water", "Utilities - Renewable", "Utilities - Independent Power Producers", "Utilities - Diversified"]
+    "Utilities": ["Utilities - Regulated Electric", "Utilities - Regulated Water", "Utilities - Renewable", "Utilities - Independent Power Producers", "Utilities - Diversified"],
 }
 
 # ==========================================
-# 4. 完整扩充的 INDUSTRY_PEERS 字典（涵盖所有行业）
+# 4. 完整擴充的 INDUSTRY_PEERS 字典（涵蓋所有行業）
 # ==========================================
 INDUSTRY_PEERS = {
     # 科技
@@ -284,7 +285,7 @@ INDUSTRY_PEERS = {
     "Consumer Electronics": ["AAPL", "SONY", "LG", "VZIO", "KODK", "HEAR", "VOXX", "UEIC", "GPRO", "BB"],
     "Information Technology Services": ["ACN", "IBM", "INFY", "CTSH", "CAP", "FIS", "FISV", "CDW", "DXC", "SAIC"],
     "Electronic Components": ["APH", "TEL", "GLW", "FLEX", "JBL", "CLS", "PLXS", "SANM", "KEM", "VSH"],
-    # 医疗保健
+    # 醫療保健
     "Biotechnology": ["AMGN", "GILD", "REGN", "VRTX", "BIIB", "ILMN", "MRNA", "BNTX", "ALNY", "SRPT"],
     "Drug Manufacturers - General": ["JNJ", "PFE", "MRK", "ABBV", "BMY", "NVS", "SNY", "GSK", "AZN", "LLY"],
     "Drug Manufacturers - Specialty": ["TEVA", "ZTS", "VTRS", "RPRX", "CTLT", "ELAN", "RDY", "ITCI", "ARNA", "COLL"],
@@ -292,7 +293,7 @@ INDUSTRY_PEERS = {
     "Diagnostics & Research": ["IQV", "LH", "DGX", "WAT", "TMO", "A", "DHR", "MTD", "PKI", "RVTY"],
     "Medical Care Facilities": ["HCA", "UHS", "THC", "CYH", "ACHC", "FMS", "DVA", "ENSG", "SEM", "USPH"],
     "Health Information Services": ["CERN", "MDRX", "VEEV", "TDOC", "AMWL", "PINC", "EVH", "OMCL", "HCAT", "ONEM"],
-    # 金融服务
+    # 金融服務
     "Banks - Diversified": ["JPM", "BAC", "WFC", "C", "GS", "MS", "USB", "PNC", "TFC", "COF"],
     "Banks - Regional": ["SIVB", "SBNY", "CMA", "KEY", "RF", "HBAN", "CFG", "MTB", "FITB", "ZION"],
     "Capital Markets": ["BLK", "KKR", "BX", "APO", "CG", "TPG", "ARES", "OWL", "BEN", "IVZ"],
@@ -301,7 +302,7 @@ INDUSTRY_PEERS = {
     "Insurance - Life": ["AFL", "MET", "PRU", "LNC", "UNM", "GNW", "BHF", "JXN", "FG", "ANAT"],
     "Insurance - Property & Casualty": ["PGR", "TRV", "ALL", "CB", "HIG", "WRB", "CINF", "AFG", "RLI", "KMPR"],
     "Asset Management": ["BLK", "KKR", "BX", "APO", "TROW", "STT", "BK", "IVZ", "BEN", "CG"],
-    # 消费周期
+    # 消費週期
     "Auto Manufacturers": ["TSLA", "GM", "F", "RIVN", "LCID", "HMC", "TM", "STLA", "NIO", "LI"],
     "Auto Parts": ["APTV", "MGA", "BWA", "LEA", "ALV", "DORM", "FOXF", "VC", "GNTX", "MOD"],
     "Internet Retail": ["AMZN", "JD", "BABA", "MELI", "ETSY", "CPNG", "SE", "CVNA", "W", "RVLV"],
@@ -310,7 +311,7 @@ INDUSTRY_PEERS = {
     "Luxury Goods": ["LVMUY", "PPRUY", "TIF", "CFRUY", "HESAY", "CL", "COH", "RACE", "FERRY", "MONRY"],
     "Travel Services": ["BKNG", "EXPE", "TCOM", "TRIP", "ABNB", "TNL", "MMYT", "DESP", "SABR", "VIZIO"],
     "Home Improvement Retail": ["HD", "LOW", "TSCO", "FND", "LL", "ARHS", "HVT", "TTSH", "WSM", "RH"],
-    # 工业
+    # 工業
     "Aerospace & Defense": ["RTX", "LMT", "NOC", "GD", "LHX", "HII", "BA", "TDG", "HEI", "SPR"],
     "Railroads": ["UNP", "CSX", "NSC", "CNI", "CP", "KSU", "WAB", "GBX", "RAIL", "TRN"],
     "Trucking": ["ODFL", "LSTR", "KNX", "SNDR", "WERN", "ARCB", "HTLD", "MRTN", "USX", "CVLG"],
@@ -320,14 +321,14 @@ INDUSTRY_PEERS = {
     "Consulting Services": ["ACN", "IBM", "IT", "CTSH", "CACI", "SAIC", "PSN", "LDOS", "BRS", "FCN"],
     "Engineering & Construction": ["ACM", "EME", "PWR", "KBR", "FLR", "J", "MTRX", "STRL", "MYRG", "GVA"],
     "Industrial Distribution": ["FAST", "GWW", "MSM", "BECN", "WSO", "DNOW", "TITN", "FERG", "HD", "LOW"],
-    # 通讯服务
+    # 通訊服務
     "Internet Content & Information": ["GOOGL", "META", "BABA", "TCEHY", "BIDU", "SNAP", "PINS", "RBLX", "TWLO", "Z"],
     "Telecom Services": ["T", "VZ", "TMUS", "CHTR", "CMCSA", "VOD", "TEF", "ORAN", "BTI", "PHI"],
     "Entertainment": ["DIS", "NFLX", "WBD", "PARA", "LYV", "LGF.A", "FOX", "NWSA", "ROKU", "AMC"],
     "Broadcasting": ["FOX", "NWS", "NXST", "GTN", "TGNA", "EVC", "SBGI", "CMLS", "SSP", "IHRT"],
     "Publishing": ["NYT", "GCI", "WLY", "LEE", "MNI", "SCHL", "RHC", "SGA", "QNST", "MOGO"],
     "Advertising Agencies": ["OMC", "IPG", "WPP", "PUBM", "MGNI", "TTGT", "ADTH", "DLX", "QNST", "CTV"],
-    # 消费防御
+    # 消費防禦
     "Beverages - Non-Alcoholic": ["KO", "PEP", "KOF", "FIZZ", "MNST", "CELH", "CCEP", "COCO", "REED", "BRFH"],
     "Beverages - Alcoholic": ["ABEV", "STZ", "BF-B", "TAP", "SAM", "MGPI", "VWE", "NAPA", "WINED", "BEV"],
     "Discount Stores": ["WMT", "COST", "TGT", "DG", "DLTR", "BJ", "PSMT", "BIG", "ODP", "FRED"],
@@ -352,7 +353,7 @@ INDUSTRY_PEERS = {
     "Aluminum": ["AA", "CENX", "NHYDY", "KALU", "ARNC", "KNWN", "ADES", "CSEM", "BNZU", "ALMMF"],
     "Fertilizers & Agricultural Chemicals": ["MOS", "NTR", "CF", "UAN", "IPI", "SMG", "AVD", "BIOX", "CVR", "ICL"],
     "Construction Materials": ["MLM", "VMC", "CRH", "SUM", "CX", "EXP", "BCC", "JHX", "LOMA", "KNF"],
-    # 房地产
+    # 房地產
     "REIT - Office": ["BXP", "VNO", "SLG", "KRC", "HIW", "PDM", "CUZ", "DEI", "EQC", "PGRE"],
     "REIT - Industrial": ["PLD", "DRE", "EGP", "FR", "STAG", "REXR", "TRNO", "LXP", "ILPT", "MPW"],
     "REIT - Retail": ["SPG", "O", "NNN", "ADC", "BRX", "KIM", "REG", "SITC", "ROIC", "MAC"],
@@ -360,7 +361,7 @@ INDUSTRY_PEERS = {
     "REIT - Healthcare": ["WELL", "VTR", "DOC", "OHI", "SBRA", "HR", "LTC", "NHI", "CHCT", "CTRE"],
     "REIT - Specialized": ["IRM", "DLR", "EQIX", "CCI", "SBAC", "AMT", "UNIT", "GLPI", "VICI", "MPW"],
     "Real Estate Services": ["CBRE", "JLL", "CSGP", "Z", "ZG", "RDFN", "EXPI", "REAX", "BEKE", "OPEN"],
-    # 公用事业
+    # 公用事業
     "Utilities - Regulated Electric": ["NEE", "DUK", "SO", "D", "AEP", "EXC", "ED", "PPL", "FE", "EIX"],
     "Utilities - Regulated Water": ["AWK", "WTRG", "CWT", "AWR", "SJW", "YORW", "ARTNA", "MSEX", "GWRS", "CTWS"],
     "Utilities - Renewable": ["NEE", "BEP", "RNW", "CWEN", "NEP", "AY", "EBR", "TPIC", "ORA", "ELP"],
@@ -369,14 +370,163 @@ INDUSTRY_PEERS = {
 }
 
 # ==========================================
-# 5. 核心函数（完整保留，确保评分和图表正常）
+# 5. 高速快取與批次預載工具函數（提速核心）
 # ==========================================
+@st.cache_data(ttl=1800, show_spinner=False)
+def get_history_data(ticker: str, period: str) -> pd.DataFrame:
+    try:
+        stock = yf.Ticker(ticker)
+        hist = stock.history(period=period, auto_adjust=False, timeout=15)
+        if len(hist) < 20:
+            if period == "3mo":
+                hist = stock.history(period="6mo", auto_adjust=False, timeout=15)
+                if len(hist) > 90:
+                    hist = hist.tail(90)
+            elif period == "6mo":
+                hist = stock.history(period="1y", auto_adjust=False, timeout=15)
+                if len(hist) > 180:
+                    hist = hist.tail(180)
+            elif period == "1y":
+                hist = stock.history(period="2y", auto_adjust=False, timeout=15)
+                if len(hist) > 365:
+                    hist = hist.tail(365)
+        return hist
+    except Exception:
+        return pd.DataFrame()
+
 @st.cache_data(ttl=3600, show_spinner=False)
-def fetch_robust_data(ticker):
+def prefetch_bulk_price_metrics(tickers_tuple: tuple) -> Dict[str, Dict]:
+    """一次過批次下載所有股票 1 年收市價與成交量，同步計算 SMA150、OBV 與 1/5/20 日漲跌幅"""
+    tickers = list(tickers_tuple)
+    metrics = {}
+    if not tickers:
+        return metrics
+    try:
+        raw = yf.download(
+            tickers=tickers,
+            period="1y",
+            group_by="ticker",
+            auto_adjust=False,
+            threads=True,
+            progress=False,
+            timeout=30
+        )
+        if raw is None or raw.empty:
+            return metrics
+
+        is_multi = isinstance(raw.columns, pd.MultiIndex)
+        for t in tickers:
+            try:
+                if is_multi:
+                    if t not in raw.columns.get_level_values(0):
+                        continue
+                    df_t = raw[t].dropna(subset=['Close'])
+                else:
+                    df_t = raw.dropna(subset=['Close'])
+
+                if df_t.empty:
+                    continue
+
+                closes = df_t['Close']
+                vols = df_t['Volume'] if 'Volume' in df_t else pd.Series(dtype=float)
+
+                # SMA150
+                sma150 = float(closes.rolling(window=150).mean().iloc[-1]) if len(closes) >= 150 else None
+
+                # OBV 走勢
+                obv_trend = "Sideways"
+                if len(closes) >= 10 and len(vols) >= 10:
+                    diff = closes.diff()
+                    signed_vol = np.where(diff > 0, vols, np.where(diff < 0, -vols, 0))
+                    signed_vol[0] = 0
+                    obv_series = pd.Series(signed_vol).cumsum()
+                    recent_obv = obv_series.iloc[-5:].mean()
+                    prev_obv = obv_series.iloc[-10:-5].mean()
+                    if prev_obv != 0:
+                        if recent_obv > prev_obv * 1.03:
+                            obv_trend = "Accumulating"
+                        elif recent_obv < prev_obv * 0.97:
+                            obv_trend = "Distributing"
+
+                # 1日 / 5日 / 20日 漲跌幅
+                curr_p = float(closes.iloc[-1])
+                changes = {}
+                for d in (1, 5, 20):
+                    if len(closes) >= d + 1:
+                        prev_p = float(closes.iloc[-d - 1])
+                        pct = ((curr_p - prev_p) / prev_p) * 100 if prev_p != 0 else 0
+                        changes[d] = {"change_pct": pct, "current_price": curr_p, "prev_price": prev_p}
+                    else:
+                        changes[d] = {"change_pct": 0, "current_price": curr_p, "prev_price": curr_p}
+
+                metrics[t] = {
+                    "sma150": sma150,
+                    "obv_trend": obv_trend,
+                    "changes": changes
+                }
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return metrics
+
+def calculate_obv_trend(ticker):
+    try:
+        df = get_history_data(ticker, "3mo")
+        if len(df) < 10:
+            df = get_history_data(ticker, "6mo")
+        if len(df) < 10:
+            df = get_history_data(ticker, "1y")
+        if len(df) < 10:
+            return "Insufficient Data"
+        diff = df['Close'].diff()
+        signed_vol = np.where(diff > 0, df['Volume'], np.where(diff < 0, -df['Volume'], 0))
+        signed_vol[0] = 0
+        obv_series = pd.Series(signed_vol).cumsum()
+        recent_obv = obv_series.iloc[-5:].mean()
+        prev_obv = obv_series.iloc[-10:-5].mean()
+        if prev_obv == 0:
+            return "Sideways"
+        if recent_obv > prev_obv * 1.03:
+            return "Accumulating"
+        elif recent_obv < prev_obv * 0.97:
+            return "Distributing"
+        else:
+            return "Sideways"
+    except Exception:
+        return "Unavailable"
+
+def get_score_color(score):
+    if score >= 85: return '#006400'
+    elif score >= 70: return '#228B22'
+    elif score >= 55: return '#FFA500'
+    elif score >= 40: return '#FF8C00'
+    else: return '#FF4B4B'
+
+def get_score_icon(score):
+    if score >= 70: return "🟢"
+    elif score >= 55: return "🟡"
+    else: return "🔴"
+
+def get_score_rating(score):
+    if score >= 85: return "Excellent"
+    elif score >= 70: return "Good"
+    elif score >= 55: return "Fair"
+    elif score >= 40: return "Watch"
+    else: return "Poor"
+
+def check_data_valid(value):
+    if value is None: return False
+    if isinstance(value, (int, float)): return value != 0
+    return True
+
+@st.cache_data(ttl=7200, show_spinner=False)
+def fetch_robust_data(ticker: str, precomputed_obv: Optional[str] = None, precomputed_sma150: Optional[float] = None):
     try:
         if not ticker:
             return None
-        stock = yf.Ticker(ticker.strip().upper())
+        clean_ticker = ticker.strip().upper()
+        stock = yf.Ticker(clean_ticker)
         info = stock.info
         if not info or 'shortName' not in info:
             return None
@@ -393,8 +543,7 @@ def fetch_robust_data(ticker):
         earnings_growth = (info.get('earningsGrowth', 0) or 0) * 100
         
         net_margin = 0
-        margin_fields = ['netMargin', 'profitMargins']
-        for field in margin_fields:
+        for field in ('netMargin', 'profitMargins'):
             value = info.get(field, 0)
             if value and value != 0:
                 net_margin = value * 100
@@ -408,19 +557,34 @@ def fetch_robust_data(ticker):
                     revenue = financials.loc['Total Revenue'].iloc[0]
                     if revenue != 0:
                         net_margin = (net_income / revenue) * 100
-            except:
+            except Exception:
                 pass
         
-        obv_trend = calculate_obv_trend(ticker)
-        
-        # 计算 150 天移动平均线
-        sma_150_value = None
-        try:
-            hist_for_sma = get_history_data(ticker, "1y")
-            if len(hist_for_sma) >= 150 and not hist_for_sma.empty:
-                sma_150_value = hist_for_sma['Close'].rolling(window=150).mean().iloc[-1]
-        except Exception:
-            sma_150_value = None
+        # 若已有批次預載的 OBV 與 SMA150，直接使用，免除二次網路請求
+        if precomputed_obv is not None:
+            obv_trend = precomputed_obv
+            sma_150_value = precomputed_sma150
+        else:
+            hist_1y = get_history_data(clean_ticker, "1y")
+            if not hist_1y.empty and len(hist_1y) >= 10:
+                diff = hist_1y['Close'].diff()
+                signed_vol = np.where(diff > 0, hist_1y['Volume'], np.where(diff < 0, -hist_1y['Volume'], 0))
+                signed_vol[0] = 0
+                obv_series = pd.Series(signed_vol).cumsum()
+                recent_obv = obv_series.iloc[-5:].mean()
+                prev_obv = obv_series.iloc[-10:-5].mean()
+                if prev_obv == 0:
+                    obv_trend = "Sideways"
+                elif recent_obv > prev_obv * 1.03:
+                    obv_trend = "Accumulating"
+                elif recent_obv < prev_obv * 0.97:
+                    obv_trend = "Distributing"
+                else:
+                    obv_trend = "Sideways"
+                sma_150_value = float(hist_1y['Close'].rolling(window=150).mean().iloc[-1]) if len(hist_1y) >= 150 else None
+            else:
+                obv_trend = calculate_obv_trend(clean_ticker)
+                sma_150_value = None
         
         roe_valid = check_data_valid(roe)
         if roe_valid:
@@ -575,7 +739,7 @@ def fetch_robust_data(ticker):
         elif earnings_category == "bad": bad_items.append(f"Earnings Growth: {earnings_growth:.1f}% ({earnings_status})")
         
         return {
-            "代號": ticker.upper(),
+            "代號": clean_ticker,
             "名稱": info.get('shortName', 'N/A'),
             "板塊": info.get('sector', 'N/A'),
             "行業": info.get('industry', 'N/A'),
@@ -599,67 +763,10 @@ def fetch_robust_data(ticker):
             "顏色": get_score_color(final_score),
             "SMA150": sma_150_value
         }
-    except Exception as e:
+    except Exception:
         return None
 
-def calculate_obv_trend(ticker):
-    try:
-        df = get_history_data(ticker, "3mo")
-        if len(df) < 10:
-            df = get_history_data(ticker, "6mo")
-        if len(df) < 10:
-            df = get_history_data(ticker, "1y")
-        if len(df) < 10:
-            return "Insufficient Data"
-        obv = [0]
-        for i in range(1, len(df)):
-            if df['Close'].iloc[i] > df['Close'].iloc[i-1]:
-                obv.append(obv[-1] + df['Volume'].iloc[i])
-            elif df['Close'].iloc[i] < df['Close'].iloc[i-1]:
-                obv.append(obv[-1] - df['Volume'].iloc[i])
-            else:
-                obv.append(obv[-1])
-        obv_series = pd.Series(obv)
-        if len(obv_series) < 10:
-            return "Insufficient Data"
-        recent_obv = obv_series.iloc[-5:].mean()
-        prev_obv = obv_series.iloc[-10:-5].mean()
-        if prev_obv == 0:
-            return "Sideways"
-        if recent_obv > prev_obv * 1.03:
-            return "Accumulating"
-        elif recent_obv < prev_obv * 0.97:
-            return "Distributing"
-        else:
-            return "Sideways"
-    except Exception:
-        return "Unavailable"
-
-def get_score_color(score):
-    if score >= 85: return '#006400'
-    elif score >= 70: return '#228B22'
-    elif score >= 55: return '#FFA500'
-    elif score >= 40: return '#FF8C00'
-    else: return '#FF4B4B'
-
-def get_score_icon(score):
-    if score >= 70: return "🟢"
-    elif score >= 55: return "🟡"
-    else: return "🔴"
-
-def get_score_rating(score):
-    if score >= 85: return "Excellent"
-    elif score >= 70: return "Good"
-    elif score >= 55: return "Fair"
-    elif score >= 40: return "Watch"
-    else: return "Poor"
-
-def check_data_valid(value):
-    if value is None: return False
-    if isinstance(value, (int, float)): return value != 0
-    return True
-
-# 技术指标函数
+# 技術指標函數
 def calculate_rsi(close_prices, period=14):
     delta = close_prices.diff()
     gain = (delta.where(delta > 0, 0)).rolling(window=period).mean()
@@ -791,7 +898,7 @@ def calculate_bb_score(close_price, upper_band, lower_band, sma, bb_width_histor
         bb_signal = "正常波動"
     return bb_score, bb_status, bb_signal, current_width, width_ratio
 
-# 量化交易评分函数
+# 量化交易評分函數
 def calculate_trading_score(rsi_series, macd_line_series, signal_line_series, adx_value, 
                            plus_di_value, minus_di_value, rvol_value, close_prices, 
                            macd_hist_series, cci_series=None, 
@@ -800,22 +907,11 @@ def calculate_trading_score(rsi_series, macd_line_series, signal_line_series, ad
                            sma_150_value=None, current_price=None):
     score = 0
     details = {}
-    if isinstance(rsi_series, pd.Series) and not rsi_series.empty:
-        rsi_value = rsi_series.iloc[-1]
-    else:
-        rsi_value = 50
-    if isinstance(macd_line_series, pd.Series) and not macd_line_series.empty:
-        macd_line = macd_line_series.iloc[-1]
-    else:
-        macd_line = 0
-    if isinstance(signal_line_series, pd.Series) and not signal_line_series.empty:
-        signal_line = signal_line_series.iloc[-1]
-    else:
-        signal_line = 0
-    if cci_series is not None and isinstance(cci_series, pd.Series) and not cci_series.empty:
-        cci_value = cci_series.iloc[-1]
-    else:
-        cci_value = 0
+    rsi_value = rsi_series.iloc[-1] if isinstance(rsi_series, pd.Series) and not rsi_series.empty else 50
+    macd_line = macd_line_series.iloc[-1] if isinstance(macd_line_series, pd.Series) and not macd_line_series.empty else 0
+    signal_line = signal_line_series.iloc[-1] if isinstance(signal_line_series, pd.Series) and not signal_line_series.empty else 0
+    cci_value = cci_series.iloc[-1] if (cci_series is not None and isinstance(cci_series, pd.Series) and not cci_series.empty) else 0
+
     # DMI (25分)
     if adx_value >= 25 and plus_di_value > minus_di_value:
         dmi_score = 25
@@ -835,6 +931,7 @@ def calculate_trading_score(rsi_series, macd_line_series, signal_line_series, ad
     score += dmi_score
     details["DMI"] = {"score": dmi_score, "status": dmi_status, "adx": adx_value, 
                       "plus_di": plus_di_value, "minus_di": minus_di_value}
+
     # MACD (20分)
     if macd_line > signal_line and macd_line > 0 and signal_line > 0:
         macd_score = 20
@@ -863,6 +960,7 @@ def calculate_trading_score(rsi_series, macd_line_series, signal_line_series, ad
     score += macd_score
     details["MACD"] = {"score": macd_score, "status": macd_status, 
                        "macd_line": macd_line, "signal_line": signal_line}
+
     # RVOL (15分)
     if rvol_value >= 2.0:
         rvol_score = 15
@@ -881,6 +979,7 @@ def calculate_trading_score(rsi_series, macd_line_series, signal_line_series, ad
         rvol_status = f"Below Average Volume ({rvol_value:.2f}x)"
     score += rvol_score
     details["RVOL"] = {"score": rvol_score, "status": rvol_status, "rvol": rvol_value}
+
     # RSI (10分)
     if 40 <= rsi_value <= 60:
         rsi_score = 10
@@ -894,6 +993,7 @@ def calculate_trading_score(rsi_series, macd_line_series, signal_line_series, ad
     else:
         rsi_score = 6
         rsi_status = "Slightly Extended"
+
     # CCI (10分)
     if -100 <= cci_value <= 100:
         cci_score = 10
@@ -913,6 +1013,7 @@ def calculate_trading_score(rsi_series, macd_line_series, signal_line_series, ad
     else:
         cci_score = 7
         cci_status = f"Near Extreme ({cci_value:.1f})"
+
     divergence_bonus = 0
     if isinstance(close_prices, pd.Series) and len(close_prices) >= 20 and isinstance(rsi_series, pd.Series) and len(rsi_series) >= 20:
         recent_close_rsi = close_prices.tail(20)
@@ -941,6 +1042,7 @@ def calculate_trading_score(rsi_series, macd_line_series, signal_line_series, ad
     details["RSI"] = {"score": rsi_score, "status": rsi_status, "rsi": rsi_value}
     details["CCI"] = {"score": cci_score, "status": cci_status, "cci": cci_value}
     details["Divergence"] = {"bonus": divergence_bonus}
+
     # SMA150 (10分)
     sma150_score = 0
     sma150_status = ""
@@ -979,10 +1081,9 @@ def calculate_trading_score(rsi_series, macd_line_series, signal_line_series, ad
     score += sma150_score
     details["SMA150"] = {"score": sma150_score, "status": sma150_status, 
                          "value": sma_150_value, "diff_pct": price_vs_sma if sma_150_value else None}
+
     # BB (10分)
     bb_score = 0
-    bb_status = ""
-    bb_signal = ""
     if (bb_upper_series is not None and not bb_upper_series.empty and 
         bb_lower_series is not None and not bb_lower_series.empty and
         bb_sma_series is not None and not bb_sma_series.empty and
@@ -1008,6 +1109,7 @@ def calculate_trading_score(rsi_series, macd_line_series, signal_line_series, ad
         }
     else:
         details["BB"] = {"score": 0, "status": "數據不足", "signal": "無法計算"}
+
     total_score = score
     if total_score >= 90:
         recommendation = "強烈建議買入 / Strong Buy"
@@ -1049,6 +1151,7 @@ def calculate_trading_score(rsi_series, macd_line_series, signal_line_series, ad
         recommendation = "強制停損/清倉 / Force Stop Loss"
         rec_color = "#FF0000"
         rec_action = "Force Stop Loss / Liquidate - Extreme bearish condition"
+
     details["Total"] = {
         "score": total_score, 
         "recommendation": recommendation, 
@@ -1167,36 +1270,12 @@ def display_trading_plan_card_streamlit(plan):
     </div>
     """, unsafe_allow_html=True)
 
-# 历史数据获取函数
-@st.cache_data(ttl=300, show_spinner=False)
-def get_history_data(ticker: str, period: str) -> pd.DataFrame:
-    try:
-        stock = yf.Ticker(ticker)
-        hist = stock.history(period=period, auto_adjust=False, timeout=30)
-        if len(hist) < 20:
-            if period == "3mo":
-                hist = stock.history(period="6mo", auto_adjust=False, timeout=30)
-                if len(hist) > 90:
-                    hist = hist.tail(90)
-            elif period == "6mo":
-                hist = stock.history(period="1y", auto_adjust=False, timeout=30)
-                if len(hist) > 180:
-                    hist = hist.tail(180)
-            elif period == "1y":
-                hist = stock.history(period="2y", auto_adjust=False, timeout=30)
-                if len(hist) > 365:
-                    hist = hist.tail(365)
-        return hist
-    except Exception as e:
-        print(f"History error: {e}")
-        return pd.DataFrame()
-
-# 图表生成函数
+# ==========================================
+# 圖表生成函數（加入快取以加速重複切換）
+# ==========================================
+@st.cache_data(ttl=1800, show_spinner=False)
 def create_candlestick_chart(ticker: str, period: str = "1y") -> Optional[bytes]:
     try:
-        import matplotlib.pyplot as plt
-        from matplotlib.patches import Rectangle
-        from matplotlib.dates import date2num, DateFormatter
         hist = get_history_data(ticker, period)
         if hist.empty or len(hist) < 5:
             return None
@@ -1255,69 +1334,23 @@ def create_candlestick_chart(ticker: str, period: str = "1y") -> Optional[bytes]
         fig.suptitle(f'{ticker} - {period_label}', fontsize=14, fontweight='bold', y=1.02)
         plt.tight_layout()
         buf = io.BytesIO()
-        plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+        plt.savefig(buf, format='png', dpi=130, bbox_inches='tight')
         plt.close()
         buf.seek(0)
         return buf.getvalue()
-    except Exception as e:
-        print(f"Candlestick Chart Error: {e}")
+    except Exception:
         return None
 
-def create_bollinger_chart(hist):
-    try:
-        if hist.empty or len(hist) < 20:
-            return None
-        upper, sma, lower = calculate_bollinger_bands(hist['Close'])
-        fig, ax = plt.subplots(figsize=(12, 5))
-        ax.plot(hist.index, hist['Close'], label='Close Price', color='black', linewidth=1)
-        ax.plot(hist.index, upper, label='Upper Band (+2σ)', color='red', linewidth=1, linestyle='--')
-        ax.plot(hist.index, sma, label='SMA(20)', color='blue', linewidth=1.5)
-        ax.plot(hist.index, lower, label='Lower Band (-2σ)', color='green', linewidth=1, linestyle='--')
-        ax.fill_between(hist.index, upper, lower, alpha=0.1, color='gray')
-        ax.set_title('Bollinger Bands (20,2)', fontsize=12, fontweight='bold')
-        ax.set_ylabel('Price (USD)')
-        ax.legend(loc='best')
-        ax.grid(True, alpha=0.3)
-        plt.xticks(rotation=45, ha='right')
-        plt.tight_layout()
-        buf = io.BytesIO()
-        plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
-        plt.close()
-        buf.seek(0)
-        return buf.getvalue()
-    except Exception as e:
-        print(f"Bollinger Chart Error: {e}")
-        return None
+@st.cache_data(ttl=1800, show_spinner=False)
+def create_all_technical_charts(ticker: str, period: str) -> Dict[str, Optional[bytes]]:
+    """一次過讀取歷史數據並生成技術指標圖表（含快取）"""
+    hist = get_history_data(ticker, period)
+    if hist.empty or len(hist) < 20:
+        return {"vol": None, "dmi": None, "rsi": None, "macd": None, "cci": None, "bb": None}
 
-def create_dmi_chart(hist):
+    charts = {}
+    # 1. Volume + RVOL
     try:
-        if hist.empty or len(hist) < 20:
-            return None
-        adx, plus_di, minus_di, _ = calculate_dmi(hist['High'], hist['Low'], hist['Close'])
-        fig, ax = plt.subplots(figsize=(12, 5))
-        ax.plot(hist.index, plus_di, label='+DI (Bullish)', color='#228B22', linewidth=1.5)
-        ax.plot(hist.index, minus_di, label='-DI (Bearish)', color='#FF4B4B', linewidth=1.5)
-        ax.plot(hist.index, adx, label='ADX (Trend Strength)', color='#1a365d', linewidth=2)
-        ax.axhline(y=25, color='#FFA500', linestyle='--', alpha=0.7, label='ADX=25 (Trend Threshold)')
-        ax.axhline(y=20, color='gray', linestyle='--', alpha=0.5, label='ADX=20 (Range Threshold)')
-        ax.set_title('DMI - Directional Movement Index', fontsize=12, fontweight='bold')
-        ax.set_ylabel('Value')
-        ax.legend(loc='best')
-        ax.grid(True, alpha=0.3)
-        plt.tight_layout()
-        buf = io.BytesIO()
-        plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
-        plt.close()
-        buf.seek(0)
-        return buf.getvalue()
-    except Exception as e:
-        print(f"DMI Chart Error: {e}")
-        return None
-
-def create_volume_rvol_chart(hist):
-    try:
-        if hist.empty or len(hist) < 20:
-            return None
         rvol = calculate_rvol(hist['Volume'])
         fig, ax = plt.subplots(figsize=(12, 5))
         colors_vol = ['green' if hist['Close'].iloc[i] >= hist['Open'].iloc[i] else 'red' for i in range(len(hist))]
@@ -1332,18 +1365,35 @@ def create_volume_rvol_chart(hist):
         plt.xticks(rotation=45, ha='right')
         plt.tight_layout()
         buf = io.BytesIO()
-        plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+        plt.savefig(buf, format='png', dpi=130, bbox_inches='tight')
         plt.close()
-        buf.seek(0)
-        return buf.getvalue()
-    except Exception as e:
-        print(f"Volume Chart Error: {e}")
-        return None
+        charts["vol"] = buf.getvalue()
+    except Exception:
+        charts["vol"] = None
 
-def create_rsi_chart(hist):
+    # 2. DMI
     try:
-        if hist.empty or len(hist) < 20:
-            return None
+        adx, plus_di, minus_di, _ = calculate_dmi(hist['High'], hist['Low'], hist['Close'])
+        fig, ax = plt.subplots(figsize=(12, 5))
+        ax.plot(hist.index, plus_di, label='+DI (Bullish)', color='#228B22', linewidth=1.5)
+        ax.plot(hist.index, minus_di, label='-DI (Bearish)', color='#FF4B4B', linewidth=1.5)
+        ax.plot(hist.index, adx, label='ADX (Trend Strength)', color='#1a365d', linewidth=2)
+        ax.axhline(y=25, color='#FFA500', linestyle='--', alpha=0.7, label='ADX=25 (Trend Threshold)')
+        ax.axhline(y=20, color='gray', linestyle='--', alpha=0.5, label='ADX=20 (Range Threshold)')
+        ax.set_title('DMI - Directional Movement Index', fontsize=12, fontweight='bold')
+        ax.set_ylabel('Value')
+        ax.legend(loc='best')
+        ax.grid(True, alpha=0.3)
+        plt.tight_layout()
+        buf = io.BytesIO()
+        plt.savefig(buf, format='png', dpi=130, bbox_inches='tight')
+        plt.close()
+        charts["dmi"] = buf.getvalue()
+    except Exception:
+        charts["dmi"] = None
+
+    # 3. RSI
+    try:
         rsi = calculate_rsi(hist['Close'])
         fig, ax = plt.subplots(figsize=(12, 4))
         ax.plot(hist.index, rsi, label='RSI (14)', color='#FFA500', linewidth=2)
@@ -1359,46 +1409,41 @@ def create_rsi_chart(hist):
         ax.grid(True, alpha=0.3)
         plt.tight_layout()
         buf = io.BytesIO()
-        plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+        plt.savefig(buf, format='png', dpi=130, bbox_inches='tight')
         plt.close()
-        buf.seek(0)
-        return buf.getvalue()
-    except Exception as e:
-        print(f"RSI Chart Error: {e}")
-        return None
+        charts["rsi"] = buf.getvalue()
+    except Exception:
+        charts["rsi"] = None
 
-def create_macd_chart(hist):
+    # 4. MACD
     try:
-        if hist.empty or len(hist) < 30:
-            return None
-        macd_line, signal_line, histogram = calculate_macd(hist['Close'])
-        fig, ax = plt.subplots(figsize=(12, 5))
-        ax.plot(hist.index, macd_line, label='MACD Line', color='#228B22', linewidth=1.5)
-        ax.plot(hist.index, signal_line, label='Signal Line', color='#FF4B4B', linewidth=1.5)
-        colors_hist = ['green' if h >= 0 else 'red' for h in histogram]
-        ax.bar(hist.index, histogram, color=colors_hist, alpha=0.5, label='Histogram')
-        ax.axhline(y=0, color='gray', linestyle='-', alpha=0.5)
-        ax.set_title('MACD - Moving Average Convergence Divergence', fontsize=12, fontweight='bold')
-        ax.set_ylabel('MACD Value')
-        ax.legend(loc='best')
-        ax.grid(True, alpha=0.3)
-        plt.tight_layout()
-        buf = io.BytesIO()
-        plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
-        plt.close()
-        buf.seek(0)
-        return buf.getvalue()
-    except Exception as e:
-        print(f"MACD Chart Error: {e}")
-        return None
+        if len(hist) >= 30:
+            macd_line, signal_line, histogram = calculate_macd(hist['Close'])
+            fig, ax = plt.subplots(figsize=(12, 5))
+            ax.plot(hist.index, macd_line, label='MACD Line', color='#228B22', linewidth=1.5)
+            ax.plot(hist.index, signal_line, label='Signal Line', color='#FF4B4B', linewidth=1.5)
+            colors_hist = ['green' if h >= 0 else 'red' for h in histogram]
+            ax.bar(hist.index, histogram, color=colors_hist, alpha=0.5, label='Histogram')
+            ax.axhline(y=0, color='gray', linestyle='-', alpha=0.5)
+            ax.set_title('MACD - Moving Average Convergence Divergence', fontsize=12, fontweight='bold')
+            ax.set_ylabel('MACD Value')
+            ax.legend(loc='best')
+            ax.grid(True, alpha=0.3)
+            plt.tight_layout()
+            buf = io.BytesIO()
+            plt.savefig(buf, format='png', dpi=130, bbox_inches='tight')
+            plt.close()
+            charts["macd"] = buf.getvalue()
+        else:
+            charts["macd"] = None
+    except Exception:
+        charts["macd"] = None
 
-def create_cci_chart(hist, period=20):
+    # 5. CCI
     try:
-        if hist.empty or len(hist) < period:
-            return None
-        cci = calculate_cci(hist['High'], hist['Low'], hist['Close'], period)
+        cci = calculate_cci(hist['High'], hist['Low'], hist['Close'], 20)
         fig, ax = plt.subplots(figsize=(12, 4))
-        ax.plot(hist.index, cci, label=f'CCI ({period})', color='#9B59B6', linewidth=2)
+        ax.plot(hist.index, cci, label='CCI (20)', color='#9B59B6', linewidth=2)
         ax.axhline(y=100, color='red', linestyle='--', alpha=0.7, label='Overbought (+100)')
         ax.axhline(y=-100, color='green', linestyle='--', alpha=0.7, label='Oversold (-100)')
         ax.axhline(y=200, color='darkred', linestyle=':', alpha=0.5, label='Strong Overbought (+200)')
@@ -1406,107 +1451,379 @@ def create_cci_chart(hist, period=20):
         ax.axhline(y=0, color='gray', linestyle='-', alpha=0.3)
         ax.fill_between(hist.index, cci, 100, where=(cci >= 100), color='red', alpha=0.3)
         ax.fill_between(hist.index, cci, -100, where=(cci <= -100), color='green', alpha=0.3)
-        ax.set_title(f'CCI - Commodity Channel Index ({period})', fontsize=12, fontweight='bold')
+        ax.set_title('CCI - Commodity Channel Index (20)', fontsize=12, fontweight='bold')
         ax.set_ylabel('CCI Value')
         ax.legend(loc='best')
         ax.grid(True, alpha=0.3)
         plt.tight_layout()
         buf = io.BytesIO()
-        plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+        plt.savefig(buf, format='png', dpi=130, bbox_inches='tight')
         plt.close()
-        buf.seek(0)
-        return buf.getvalue()
-    except Exception as e:
-        print(f"CCI Chart Error: {e}")
-        return None
+        charts["cci"] = buf.getvalue()
+    except Exception:
+        charts["cci"] = None
 
-# PDF 报告生成（简略版，实际使用时请保留完整函数）
-def generate_pdf_report(ticker: str, data: Dict, peer_data: List[Dict], chart_img: bytes, period: str = "1y") -> bytes:
+    # 6. Bollinger Bands
+    try:
+        upper, sma, lower = calculate_bollinger_bands(hist['Close'])
+        fig, ax = plt.subplots(figsize=(12, 5))
+        ax.plot(hist.index, hist['Close'], label='Close Price', color='black', linewidth=1)
+        ax.plot(hist.index, upper, label='Upper Band (+2σ)', color='red', linewidth=1, linestyle='--')
+        ax.plot(hist.index, sma, label='SMA(20)', color='blue', linewidth=1.5)
+        ax.plot(hist.index, lower, label='Lower Band (-2σ)', color='green', linewidth=1, linestyle='--')
+        ax.fill_between(hist.index, upper, lower, alpha=0.1, color='gray')
+        ax.set_title('Bollinger Bands (20,2)', fontsize=12, fontweight='bold')
+        ax.set_ylabel('Price (USD)')
+        ax.legend(loc='best')
+        ax.grid(True, alpha=0.3)
+        plt.xticks(rotation=45, ha='right')
+        plt.tight_layout()
+        buf = io.BytesIO()
+        plt.savefig(buf, format='png', dpi=130, bbox_inches='tight')
+        plt.close()
+        charts["bb"] = buf.getvalue()
+    except Exception:
+        charts["bb"] = None
+
+    return charts
+
+# ============================================================================
+# 增強版 PDF 報告生成函數（繁體中文支援 + 自動字型偵測/英文後備）
+# ============================================================================
+def _register_cjk_font_for_pdf() -> Optional[str]:
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+
+    candidate_paths = [
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJKtc-Regular.otf",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+        "C:/Windows/Fonts/msjh.ttc",
+        "C:/Windows/Fonts/msjh.ttf",
+        "C:/Windows/Fonts/mingliu.ttc",
+        "C:/Windows/Fonts/simhei.ttf",
+        "/System/Library/Fonts/PingFang.ttc",
+        "/System/Library/Fonts/STHeiti Medium.ttc",
+    ]
+    for path in candidate_paths:
+        if os.path.exists(path):
+            try:
+                font_name = "CustomTCFont"
+                if font_name not in pdfmetrics.getRegisteredFontNames():
+                    if path.lower().endswith(".ttc"):
+                        pdfmetrics.registerFont(TTFont(font_name, path, subfontIndex=0))
+                    else:
+                        pdfmetrics.registerFont(TTFont(font_name, path))
+                return font_name
+            except Exception:
+                continue
+
+    try:
+        cid_name = "MSung-Light"
+        if cid_name not in pdfmetrics.getRegisteredFontNames():
+            pdfmetrics.registerFont(UnicodeCIDFont(cid_name))
+        return cid_name
+    except Exception:
+        pass
+
+    return None
+
+def generate_pdf_report(ticker: str, data: Dict, peer_data: List[Dict], chart_img: bytes, period: str = "1y",
+                        trading_plan: Optional[Dict] = None, trading_score: Optional[int] = None) -> bytes:
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=letter, topMargin=0.3*inch, bottomMargin=0.3*inch, leftMargin=0.5*inch, rightMargin=0.5*inch)
     styles = getSampleStyleSheet()
     story = []
-    title_style = ParagraphStyle('CustomTitle', parent=styles['Heading1'], fontSize=20, textColor=colors.HexColor('#1a365d'), spaceAfter=12, spaceBefore=6, alignment=1)
-    heading_style = ParagraphStyle('CustomHeading', parent=styles['Heading2'], fontSize=14, textColor=colors.HexColor('#2c5282'), spaceAfter=6, spaceBefore=6)
-    normal_style = ParagraphStyle('CustomNormal', parent=styles['Normal'], fontSize=9, spaceAfter=3, spaceBefore=3)
-    period_label = {"1mo": "1 Month", "3mo": "3 Months", "6mo": "6 Months", "1y": "1 Year"}.get(period, "1 Year")
+
+    cjk_font = _register_cjk_font_for_pdf()
+    use_tc = cjk_font is not None
+    base_font = cjk_font if use_tc else "Helvetica"
+    bold_font = cjk_font if use_tc else "Helvetica-Bold"
+
+    title_style = ParagraphStyle('CustomTitle', parent=styles['Heading1'], fontName=bold_font, fontSize=20, textColor=colors.HexColor('#1a365d'), spaceAfter=12, spaceBefore=6, alignment=1)
+    heading_style = ParagraphStyle('CustomHeading', parent=styles['Heading2'], fontName=bold_font, fontSize=14, textColor=colors.HexColor('#2c5282'), spaceAfter=6, spaceBefore=6)
+    normal_style = ParagraphStyle('CustomNormal', parent=styles['Normal'], fontName=base_font, fontSize=9, leading=13, spaceAfter=3, spaceBefore=3)
+    disclaimer_style = ParagraphStyle('CustomDisclaimer', parent=styles['Normal'], fontName=base_font, fontSize=7, leading=10, textColor=colors.gray, spaceAfter=3, spaceBefore=3)
+
+    period_label_en = {"1mo": "1 Month", "3mo": "3 Months", "6mo": "6 Months", "1y": "1 Year"}.get(period, "1 Year")
+    period_label_tc = {"1mo": "1 個月", "3mo": "3 個月", "6mo": "6 個月", "1y": "1 年"}.get(period, "1 年")
     report_date = datetime.now().strftime("%Y-%m-%d")
-    story.append(Paragraph(f"Stock Analysis Report - {data['代號']}", title_style))
-    story.append(Paragraph(f"Report Date: {report_date}", normal_style))
+
+    if use_tc:
+        story.append(Paragraph(f"美股個股分析報告 - {data['代號']}", title_style))
+        story.append(Paragraph(f"報告日期：{report_date}", normal_style))
+    else:
+        story.append(Paragraph(f"Stock Analysis Report - {data['代號']}", title_style))
+        story.append(Paragraph(f"Report Date: {report_date}", normal_style))
     story.append(Spacer(1, 0.1*inch))
-    info_data = [
-        ['Ticker', data['代號']], ['Company', data['名稱']], 
-        ['Sector', data.get('板塊', 'N/A')], ['Industry', data.get('行業', 'N/A')], 
-        ['Score', f"{data['綜合分數']}/100 - {data['評級']}"]
-    ]
+
+    if use_tc:
+        info_data = [
+            ['股票代號', data['代號']], ['公司名稱', data['名稱']],
+            ['所屬板塊', data.get('板塊', 'N/A')], ['所屬行業', data.get('行業', 'N/A')],
+            ['綜合評分', f"{data['綜合分數']}/100 - {data['評級']}"]
+        ]
+    else:
+        info_data = [
+            ['Ticker', data['代號']], ['Company', data['名稱']],
+            ['Sector', data.get('板塊', 'N/A')], ['Industry', data.get('行業', 'N/A')],
+            ['Score', f"{data['綜合分數']}/100 - {data['評級']}"]
+        ]
     info_table = Table(info_data, colWidths=[1.5*inch, 4*inch])
-    info_table.setStyle(TableStyle([('BACKGROUND', (0,0), (0,-1), colors.HexColor('#e0f0ff')), ('ALIGN', (0,0), (-1,-1), 'LEFT'),
-        ('FONTSIZE', (0,0), (-1,-1), 8), ('BOTTOMPADDING', (0,0), (-1,-1), 3), ('TOPPADDING', (0,0), (-1,-1), 3),
-        ('GRID', (0,0), (-1,-1), 0.5, colors.grey)]))
+    info_table.setStyle(TableStyle([
+        ('BACKGROUND', (0,0), (0,-1), colors.HexColor('#e0f0ff')),
+        ('ALIGN', (0,0), (-1,-1), 'LEFT'),
+        ('FONTNAME', (0,0), (-1,-1), base_font),
+        ('FONTSIZE', (0,0), (-1,-1), 8),
+        ('BOTTOMPADDING', (0,0), (-1,-1), 3),
+        ('TOPPADDING', (0,0), (-1,-1), 3),
+        ('GRID', (0,0), (-1,-1), 0.5, colors.grey)
+    ]))
     story.append(info_table)
     story.append(Spacer(1, 0.1*inch))
-    story.append(Paragraph("Key Financial Metrics", heading_style))
-    financial_data = [
-        ['Metric', 'Value'], ['Market Cap', f"${data['市值(B)']}B"], 
-        ['P/E Ratio', str(data['本益比'])], ['PEG', str(data['PEG'])], 
-        ['ROE', data['ROE']], ['ROI', data['ROI']], 
-        ['Net Margin', data['淨利率']], ['Current Ratio', str(data['流動比率'])], 
-        ['Quick Ratio', str(data['速動比率'])], ['Revenue Growth', data['營收成長']],
-        ['Earnings Growth', data['盈利成長']], ['OBV Trend', data['OBV走勢']]
-    ]
+
+    story.append(Paragraph("關鍵財務指標" if use_tc else "Key Financial Metrics", heading_style))
+    if use_tc:
+        financial_data = [
+            ['指標', '數值'], ['市值', f"${data['市值(B)']}B"],
+            ['本益比 (P/E)', str(data['本益比'])], ['PEG 比率', str(data['PEG'])],
+            ['股東權益報酬率 (ROE)', data['ROE']], ['資產報酬率 (ROI)', data['ROI']],
+            ['淨利率', data['淨利率']], ['流動比率', str(data['流動比率'])],
+            ['速動比率', str(data['速動比率'])], ['營收成長', data['營收成長']],
+            ['盈利成長', data['盈利成長']], ['OBV 走勢', data['OBV走勢']]
+        ]
+    else:
+        financial_data = [
+            ['Metric', 'Value'], ['Market Cap', f"${data['市值(B)']}B"],
+            ['P/E Ratio', str(data['本益比'])], ['PEG', str(data['PEG'])],
+            ['ROE', data['ROE']], ['ROI', data['ROI']],
+            ['Net Margin', data['淨利率']], ['Current Ratio', str(data['流動比率'])],
+            ['Quick Ratio', str(data['速動比率'])], ['Revenue Growth', data['營收成長']],
+            ['Earnings Growth', data['盈利成長']], ['OBV Trend', data['OBV走勢']]
+        ]
     fin_table = Table(financial_data, colWidths=[2*inch, 3*inch])
-    fin_table.setStyle(TableStyle([('BACKGROUND', (0,0), (0,-1), colors.HexColor('#2c5282')), ('TEXTCOLOR', (0,0), (0,-1), colors.whitesmoke),
-        ('ALIGN', (0,0), (-1,-1), 'LEFT'), ('FONTSIZE', (0,0), (-1,-1), 8), ('BOTTOMPADDING', (0,0), (-1,-1), 3),
-        ('TOPPADDING', (0,0), (-1,-1), 3), ('GRID', (0,0), (-1,-1), 0.5, colors.grey)]))
+    fin_table.setStyle(TableStyle([
+        ('BACKGROUND', (0,0), (0,-1), colors.HexColor('#2c5282')),
+        ('TEXTCOLOR', (0,0), (0,-1), colors.whitesmoke),
+        ('ALIGN', (0,0), (-1,-1), 'LEFT'),
+        ('FONTNAME', (0,0), (-1,-1), base_font),
+        ('FONTSIZE', (0,0), (-1,-1), 8),
+        ('BOTTOMPADDING', (0,0), (-1,-1), 3),
+        ('TOPPADDING', (0,0), (-1,-1), 3),
+        ('GRID', (0,0), (-1,-1), 0.5, colors.grey)
+    ]))
     story.append(fin_table)
     story.append(Spacer(1, 0.1*inch))
-    story.append(Paragraph("Strengths & Weaknesses", heading_style))
+
+    story.append(Paragraph("優勢與弱勢診斷" if use_tc else "Strengths & Weaknesses", heading_style))
     if data['good_items']:
         good_text = "<br/>".join(data['good_items'][:10])
-        story.append(Paragraph(f"<b>Strengths:</b><br/>{good_text}", normal_style))
+        lbl = "優勢項目：" if use_tc else "Strengths:"
+        story.append(Paragraph(f"<b>{lbl}</b><br/>{good_text}", normal_style))
     if data['neutral_items']:
         neutral_text = "<br/>".join(data['neutral_items'][:10])
-        story.append(Paragraph(f"<b>Neutral:</b><br/>{neutral_text}", normal_style))
+        lbl = "中性項目：" if use_tc else "Neutral:"
+        story.append(Paragraph(f"<b>{lbl}</b><br/>{neutral_text}", normal_style))
     if data['bad_items']:
         bad_text = "<br/>".join(data['bad_items'][:10])
-        story.append(Paragraph(f"<b>Weaknesses:</b><br/>{bad_text}", normal_style))
+        lbl = "弱勢項目：" if use_tc else "Weaknesses:"
+        story.append(Paragraph(f"<b>{lbl}</b><br/>{bad_text}", normal_style))
     story.append(Spacer(1, 0.1*inch))
+
     if chart_img:
+        chart_title = f"陰陽燭走勢圖 ({period_label_tc})" if use_tc else f"Candlestick Chart ({period_label_en})"
         story.append(KeepTogether([
-            Paragraph(f"Candlestick Chart ({period_label})", heading_style),
+            Paragraph(chart_title, heading_style),
             Image(io.BytesIO(chart_img), width=6*inch, height=4*inch),
             Spacer(1, 0.1*inch)
         ]))
+
+    if trading_plan and trading_score is not None and trading_score >= 70:
+        story.append(PageBreak())
+        target_2r_pct = ((trading_plan['take_profit_2r'] - trading_plan['current_price']) / trading_plan['current_price'] * 100)
+        target_3r_pct = ((trading_plan['take_profit_3r'] - trading_plan['current_price']) / trading_plan['current_price'] * 100)
+        atr_pct = trading_plan['atr_percentage']
+        account_size = 100000
+        risk_per_share = trading_plan['risk_per_share']
+        max_shares = int((account_size * 0.02) / risk_per_share) if risk_per_share > 0 else 0
+        position_value = max_shares * trading_plan['current_price']
+        position_pct = (position_value / account_size) * 100
+        rr_2r = trading_plan['reward_2r_ratio']
+        rr_3r = trading_plan['reward_3r_ratio']
+        sl_pct = trading_plan['risk_percentage']
+
+        if use_tc:
+            story.append(Paragraph("ATR 黃金法則交易計劃", heading_style))
+            story.append(Paragraph(f"技術總分：{trading_score}/100 － 符合啟用 ATR 交易計劃條件（≥70分）", normal_style))
+            story.append(Spacer(1, 0.05*inch))
+            plan_data = [
+                ["項目", "數值", "說明"],
+                ["入市價", f"${trading_plan['current_price']}", "建議買入參考價格"],
+                ["ATR 值", f"${trading_plan['atr_value']} ({trading_plan['atr_percentage']}%)", "平均真實波幅，衡量近期市場波動性"],
+                ["止蝕位", f"${trading_plan['stop_loss']} (-{trading_plan['risk_percentage']}%)", "2×ATR 止蝕位，提供充足正常波動空間"],
+                ["每股風險", f"${trading_plan['risk_per_share']}", f"止蝕幅度 {trading_plan['risk_percentage']}%（建議單筆總風險 ≤ 2%）"],
+                ["目標價 ①", f"${trading_plan['take_profit_2r']} (+{target_2r_pct:.1f}%)", f"風險回報比 {rr_2r}"],
+                ["目標價 ②", f"${trading_plan['take_profit_3r']} (+{target_3r_pct:.1f}%)", f"風險回報比 {rr_3r}"],
+                ["移動止蝕建議", f"股價升破 ${trading_plan['trigger_price']} 後啟動移動止蝕 @ ${trading_plan['trailing_stop']}", "鎖定利潤同時讓趨勢延續"]
+            ]
+        else:
+            story.append(Paragraph("ATR Golden Rule Trading Plan", heading_style))
+            story.append(Paragraph(f"Technical Score: {trading_score}/100 - Qualifies for ATR Trading Plan (>=70)", normal_style))
+            story.append(Spacer(1, 0.05*inch))
+            plan_data = [
+                ["Item", "Value", "Description"],
+                ["Entry Price", f"${trading_plan['current_price']}", "Suggested entry reference price"],
+                ["ATR Value", f"${trading_plan['atr_value']} ({trading_plan['atr_percentage']}%)", "Average True Range measuring recent volatility"],
+                ["Stop Loss", f"${trading_plan['stop_loss']} (-{trading_plan['risk_percentage']}%)", "2x ATR stop loss for normal price breathing room"],
+                ["Risk / Share", f"${trading_plan['risk_per_share']}", f"Stop distance {trading_plan['risk_percentage']}% (Keep total risk <= 2%)"],
+                ["Target 1", f"${trading_plan['take_profit_2r']} (+{target_2r_pct:.1f}%)", f"Risk/Reward Ratio {rr_2r}"],
+                ["Target 2", f"${trading_plan['take_profit_3r']} (+{target_3r_pct:.1f}%)", f"Risk/Reward Ratio {rr_3r}"],
+                ["Trailing Stop", f"Activate trailing stop @ ${trading_plan['trailing_stop']} above ${trading_plan['trigger_price']}", "Protect gains while letting trend run"]
+            ]
+
+        plan_table = Table(plan_data, colWidths=[1.2*inch, 1.5*inch, 3.3*inch])
+        plan_table.setStyle(TableStyle([
+            ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#1a365d')),
+            ('TEXTCOLOR', (0,0), (-1,0), colors.whitesmoke),
+            ('ALIGN', (0,0), (-1,-1), 'LEFT'),
+            ('FONTNAME', (0,0), (-1,-1), base_font),
+            ('FONTSIZE', (0,0), (-1,-1), 8),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 4),
+            ('TOPPADDING', (0,0), (-1,-1), 4),
+            ('GRID', (0,0), (-1,-1), 0.5, colors.grey),
+            ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
+        ]))
+        story.append(plan_table)
+        story.append(Spacer(1, 0.1*inch))
+
+        if use_tc:
+            story.append(Paragraph("ATR 波動性深度分析", heading_style))
+            if atr_pct < 2:
+                vol_level = "低波動"
+                vol_comment = "股價波動溫和，適合穩健型交易者。止蝕距離較窄，倉位可適當放大。"
+            elif atr_pct < 5:
+                vol_level = "中等波動"
+                vol_comment = "處於正常波動範圍，ATR 提供合理止蝕空間。建議按標準 2% 風險配置倉位。"
+            else:
+                vol_level = "高波動"
+                vol_comment = "股價波動劇烈，需嚴格控制倉位。建議將單筆風險降至 1% 以下，或等待波動收斂。"
+            story.append(Paragraph(f"<b>當前 ATR 百分比：{atr_pct:.2f}% — {vol_level}</b>", normal_style))
+            story.append(Paragraph(vol_comment, normal_style))
+        else:
+            story.append(Paragraph("ATR Volatility Analysis", heading_style))
+            if atr_pct < 2:
+                vol_level = "Low Volatility"
+                vol_comment = "Mild price swings suitable for conservative traders. Tighter stop distance allows larger position sizing."
+            elif atr_pct < 5:
+                vol_level = "Moderate Volatility"
+                vol_comment = "Normal volatility range providing reasonable stop-loss buffer. Standard 2% risk sizing applies."
+            else:
+                vol_level = "High Volatility"
+                vol_comment = "Sharp price fluctuations require strict position control. Consider reducing per-trade risk below 1%."
+            story.append(Paragraph(f"<b>Current ATR %: {atr_pct:.2f}% - {vol_level}</b>", normal_style))
+            story.append(Paragraph(vol_comment, normal_style))
+        story.append(Spacer(1, 0.05*inch))
+
+        if use_tc:
+            story.append(Paragraph("倉位管理建議（基於 2% 總風險規則）", heading_style))
+            story.append(Paragraph(f"• 帳戶規模（示例）：${account_size:,.0f}", normal_style))
+            story.append(Paragraph(f"• 單筆最大風險（2%）：${account_size * 0.02:,.0f}", normal_style))
+            story.append(Paragraph(f"• 每股止蝕風險：${risk_per_share:.2f}", normal_style))
+            story.append(Paragraph(f"• 建議買入股數：{max_shares} 股", normal_style))
+            story.append(Paragraph(f"• 對應倉位價值：${position_value:,.0f}（佔總資金 {position_pct:.1f}%）", normal_style))
+        else:
+            story.append(Paragraph("Position Sizing Advice (Based on 2% Total Risk Rule)", heading_style))
+            story.append(Paragraph(f"- Sample Account Size: ${account_size:,.0f}", normal_style))
+            story.append(Paragraph(f"- Max Risk per Trade (2%): ${account_size * 0.02:,.0f}", normal_style))
+            story.append(Paragraph(f"- Stop-Loss Risk per Share: ${risk_per_share:.2f}", normal_style))
+            story.append(Paragraph(f"- Suggested Shares: {max_shares} shares", normal_style))
+            story.append(Paragraph(f"- Position Value: ${position_value:,.0f} ({position_pct:.1f}% of capital)", normal_style))
+        story.append(Spacer(1, 0.05*inch))
+
+        if use_tc:
+            story.append(Paragraph("風險回報比 (Risk/Reward) 說明", heading_style))
+            story.append(Paragraph(f"• 1:2 目標：每承擔 1 美元風險，潛在回報 2 美元（{rr_2r}）", normal_style))
+            story.append(Paragraph(f"• 1:3 目標：每承擔 1 美元風險，潛在回報 3 美元（{rr_3r}）", normal_style))
+            story.append(Paragraph("• 黃金法則：任何交易的風險回報比不應低於 1:2，否則應放棄該次交易。", normal_style))
+        else:
+            story.append(Paragraph("Risk/Reward Ratio Breakdown", heading_style))
+            story.append(Paragraph(f"- 1:2 Target: Risk $1 for $2 potential reward ({rr_2r})", normal_style))
+            story.append(Paragraph(f"- 1:3 Target: Risk $1 for $3 potential reward ({rr_3r})", normal_style))
+            story.append(Paragraph("- Golden Rule: Never enter a trade with a Risk/Reward ratio below 1:2.", normal_style))
+        story.append(Spacer(1, 0.05*inch))
+
+        if use_tc:
+            story.append(Paragraph("ATR 趨勢信號評估", heading_style))
+            if sl_pct > 10:
+                trend_signal = "止蝕幅度過大（>10%），ATR 顯示極高波動，可能存在劇烈行情或反轉風險，建議觀望或輕倉試探。"
+            elif sl_pct > 5:
+                trend_signal = "止蝕幅度適中（5%-10%），ATR 處於擴張階段，趨勢動能可能加速，宜順勢操作。"
+            else:
+                trend_signal = "止蝕幅度健康（<5%），ATR 較小，市場可能正在累積能量，適合採用突破策略。"
+            story.append(Paragraph(trend_signal, normal_style))
+        else:
+            story.append(Paragraph("ATR Trend Signal", heading_style))
+            if sl_pct > 10:
+                trend_signal = "Stop distance is wide (>10%), indicating extreme ATR volatility. Consider waiting or using a smaller starter position."
+            elif sl_pct > 5:
+                trend_signal = "Moderate stop distance (5%-10%) with expanding ATR; trend momentum may accelerate."
+            else:
+                trend_signal = "Healthy stop distance (<5%) with low ATR; market may be consolidating energy for a breakout."
+            story.append(Paragraph(trend_signal, normal_style))
+        story.append(Spacer(1, 0.05*inch))
+
+        if use_tc:
+            story.append(Paragraph("黃金法則總結", heading_style))
+            golden_rule_text = (
+                "1. 止蝕永遠設定在 2×ATR 處，給予價格正常波動空間，避免被市場噪音掃損。<br/>"
+                "2. 目標至少為風險的 2 倍（即 1:2 風險回報比），理想目標為 3 倍。<br/>"
+                "3. 單筆交易風險不超過總資金的 2%（穩健型建議控制在 1% 以內）。<br/>"
+                "4. 善用移動止蝕（1.5×ATR）保護既有利潤，讓趨勢利潤持續奔跑。"
+            )
+            story.append(Paragraph(golden_rule_text, normal_style))
+        else:
+            story.append(Paragraph("Golden Rule Summary", heading_style))
+            golden_rule_text = (
+                "1. Always set Stop Loss at 2x ATR to allow normal price fluctuations without getting stopped out by noise.<br/>"
+                "2. Set profit targets at least 2x risk (1:2 Risk/Reward), ideally 3x.<br/>"
+                "3. Never risk more than 2% of total account equity on a single trade (1% recommended).<br/>"
+                "4. Use a 1.5x ATR trailing stop to lock in profits and let winners run."
+            )
+            story.append(Paragraph(golden_rule_text, normal_style))
+        story.append(Spacer(1, 0.15*inch))
+
     if peer_data:
-        story.append(Paragraph("Peer Comparison", heading_style))
+        story.append(Paragraph("同業對照比較" if use_tc else "Peer Comparison", heading_style))
         peer_df = pd.DataFrame(peer_data[:8])
         peer_display = peer_df[['代號', '名稱', '綜合分數', '市值(B)', '本益比', 'ROE']].copy()
         peer_display = peer_display.sort_values('綜合分數', ascending=False)
-        peer_table_data = [['Ticker', 'Name', 'Score', 'Mkt Cap(B)', 'P/E', 'ROE']] + peer_display.values.tolist()
-        peer_table = Table(peer_table_data, colWidths=[0.7*inch, 1.2*inch, 0.6*inch, 0.7*inch, 0.6*inch, 0.8*inch])
-        peer_table.setStyle(TableStyle([('BACKGROUND', (0,0), (-1,0), colors.HexColor('#3182ce')), ('TEXTCOLOR', (0,0), (-1,0), colors.whitesmoke),
-            ('ALIGN', (0,0), (-1,-1), 'CENTER'), ('FONTSIZE', (0,0), (-1,-1), 7), ('BOTTOMPADDING', (0,0), (-1,-1), 3),
-            ('TOPPADDING', (0,0), (-1,-1), 3), ('GRID', (0,0), (-1,-1), 0.5, colors.grey)]))
+        header_row = ['代號', '名稱', '綜合分數', '市值(B)', '本益比', 'ROE'] if use_tc else ['Ticker', 'Name', 'Score', 'Mkt Cap(B)', 'P/E', 'ROE']
+        peer_table_data = [header_row] + peer_display.values.tolist()
+        peer_table = Table(peer_table_data, colWidths=[0.7*inch, 1.4*inch, 0.7*inch, 0.8*inch, 0.6*inch, 0.8*inch])
+        peer_table.setStyle(TableStyle([
+            ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#3182ce')),
+            ('TEXTCOLOR', (0,0), (-1,0), colors.whitesmoke),
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'),
+            ('FONTNAME', (0,0), (-1,-1), base_font),
+            ('FONTSIZE', (0,0), (-1,-1), 7),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 3),
+            ('TOPPADDING', (0,0), (-1,-1), 3),
+            ('GRID', (0,0), (-1,-1), 0.5, colors.grey)
+        ]))
         story.append(peer_table)
     story.append(Spacer(1, 0.1*inch))
-    disclaimer = '<para><font size="7" color="gray">DISCLAIMER: For informational purposes only. Not investment advice. Data source: Yahoo Finance.</font></para>'
-    story.append(Paragraph(disclaimer, normal_style))
+
+    if use_tc:
+        disclaimer = '免責聲明：本報告內容僅供參考與教育用途，不構成任何投資建議。數據來源：Yahoo Finance。'
+    else:
+        disclaimer = 'DISCLAIMER: For informational purposes only. Not investment advice. Data source: Yahoo Finance.'
+    story.append(Paragraph(disclaimer, disclaimer_style))
     doc.build(story)
     buffer.seek(0)
     return buffer.getvalue()
-
-def get_stock_price_change(ticker: str, days_back: int = 1) -> Dict:
-    try:
-        stock = yf.Ticker(ticker)
-        hist = stock.history(period=f"{days_back + 5}d", auto_adjust=False, timeout=30)
-        if len(hist) >= days_back + 1:
-            current_price = hist['Close'].iloc[-1]
-            prev_price = hist['Close'].iloc[-days_back - 1]
-            change_pct = ((current_price - prev_price) / prev_price) * 100
-            return {"ticker": ticker, "change_pct": change_pct, "current_price": current_price, "prev_price": prev_price}
-    except:
-        pass
-    return {"ticker": ticker, "change_pct": 0, "current_price": 0, "prev_price": 0}
 
 def get_common_change_reasons(change_pct: float) -> str:
     if change_pct > 10:
@@ -1520,11 +1837,12 @@ def get_common_change_reasons(change_pct: float) -> str:
     else:
         return "Normal trading range, no unusual activity detected"
 
+@st.cache_data(ttl=3600, show_spinner=False)
 def get_economic_context() -> str:
     try:
         url = "https://finance.yahoo.com/news/"
         headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
-        response = requests.get(url, headers=headers, timeout=10)
+        response = requests.get(url, headers=headers, timeout=8)
         if response.status_code == 200:
             soup = BeautifulSoup(response.content, 'html.parser')
             headlines = soup.find_all('h3', limit=5)
@@ -1535,7 +1853,7 @@ def get_economic_context() -> str:
                     news_list.append(f"- {text}")
             if news_list:
                 return "\n".join(news_list[:5])
-    except:
+    except Exception:
         pass
     return """- Fed signals cautious approach to rate policy
 - AI and semiconductor demand remains robust
@@ -1543,154 +1861,10 @@ def get_economic_context() -> str:
 - Tech sector earnings resilience continues
 - Global economic growth outlook moderate"""
 
-def generate_market_report(period_name: str, days_back: int) -> bytes:
-    buffer = io.BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=letter, topMargin=0.5*inch, bottomMargin=0.5*inch, leftMargin=0.5*inch, rightMargin=0.5*inch)
-    styles = getSampleStyleSheet()
-    story = []
-    title_style = ParagraphStyle('DailyTitle', parent=styles['Heading1'], fontSize=22, textColor=colors.HexColor('#1a365d'), spaceAfter=10, spaceBefore=5, alignment=1)
-    heading_style = ParagraphStyle('DailyHeading', parent=styles['Heading2'], fontSize=14, textColor=colors.HexColor('#2c5282'), spaceAfter=6, spaceBefore=8)
-    subheading_style = ParagraphStyle('SubHeading', parent=styles['Heading3'], fontSize=12, textColor=colors.HexColor('#3182ce'), spaceAfter=4, spaceBefore=5)
-    normal_style = ParagraphStyle('DailyNormal', parent=styles['Normal'], fontSize=9, spaceAfter=3, spaceBefore=1)
-    small_style = ParagraphStyle('Small', parent=styles['Normal'], fontSize=7, spaceAfter=1, spaceBefore=1)
-    report_date = datetime.now().strftime("%Y-%m-%d")
-    story.append(Paragraph(f"Grow Knowledge · Professional US Stock {period_name}", title_style))
-    story.append(Paragraph(f"Report Date: {report_date}", normal_style))
-    story.append(Spacer(1, 0.15*inch))
-    story.append(Paragraph(f"1. Top Performing Industries ({period_name})", heading_style))
-    industry_scores = []
-    all_industry_stocks = {}
-    for sector_en, industries in SECTOR_INDUSTRY_MAP_EN.items():
-        for industry in industries:
-            stocks = get_industry_stocks(industry)
-            if stocks:
-                data_list = fetch_batch_data(stocks)
-                if data_list:
-                    avg_score = sum(d['綜合分數'] for d in data_list) / len(data_list)
-                    industry_scores.append({"industry": industry, "avg_score": avg_score, "sector": sector_en})
-                    all_industry_stocks[industry] = data_list
-                    time.sleep(0.1)
-    if industry_scores:
-        industry_scores.sort(key=lambda x: x["avg_score"], reverse=True)
-        top_industries = industry_scores[:5]
-        for i, ind in enumerate(top_industries):
-            story.append(Paragraph(f"{i+1}. {ind['industry']} ({ind['sector']}) - Average Score: {ind['avg_score']:.1f}/100", normal_style))
-    else:
-        story.append(Paragraph("Data unavailable at this time.", normal_style))
-    story.append(Spacer(1, 0.08*inch))
-    story.append(Paragraph(f"2. Industries with Average Score > 60 ({period_name})", heading_style))
-    high_score_industries = [ind for ind in industry_scores if ind["avg_score"] > 60] if industry_scores else []
-    if high_score_industries:
-        for ind in high_score_industries[:10]:
-            story.append(Paragraph(f"- {ind['industry']} ({ind['sector']}): {ind['avg_score']:.1f}/100", normal_style))
-    else:
-        story.append(Paragraph("No industries with average score above 60 at this time.", normal_style))
-    story.append(Spacer(1, 0.08*inch))
-    story.append(Paragraph(f"3. High-Score Stocks (>80 points) - {period_name}", heading_style))
-    all_high_score_stocks = []
-    for industry, stocks_data in all_industry_stocks.items():
-        for stock in stocks_data:
-            if stock['綜合分數'] >= 80:
-                all_high_score_stocks.append(stock)
-    seen_tickers = set()
-    unique_high_score = []
-    for stock in all_high_score_stocks:
-        if stock['代號'] not in seen_tickers:
-            seen_tickers.add(stock['代號'])
-            unique_high_score.append(stock)
-    unique_high_score.sort(key=lambda x: x["綜合分數"], reverse=True)
-    if unique_high_score:
-        for stock in unique_high_score[:15]:
-            story.append(Paragraph(f"- {stock['代號']} - {stock['名稱']}: {stock['綜合分數']}/100 ({stock['評級']})", normal_style))
-    else:
-        story.append(Paragraph("No stocks with score above 80 at this time.", normal_style))
-    story.append(Spacer(1, 0.08*inch))
-    story.append(Paragraph(f"4. Analysis of High-Score Stocks ({period_name})", heading_style))
-    if unique_high_score:
-        for stock in unique_high_score[:5]:
-            story.append(Paragraph(f"<b>{stock['代號']} - {stock['名稱']} (Score: {stock['綜合分數']}/100)</b>", subheading_style))
-            reasons = []
-            for item in stock['good_items'][:4]:
-                reasons.append(f"  - {item}")
-            if reasons:
-                story.append(Paragraph("<br/>".join(reasons), normal_style))
-            else:
-                story.append(Paragraph("  Strong fundamentals with high profitability and healthy financial ratios.", normal_style))
-            story.append(Spacer(1, 0.05*inch))
-    else:
-        story.append(Paragraph("No high-score stocks available for detailed analysis.", normal_style))
-    story.append(Spacer(1, 0.08*inch))
-    story.append(Paragraph(f"5. Stocks with Significant Price Movement ({period_name})", heading_style))
-    price_change_stocks = []
-    all_tickers = []
-    for industry, stocks_data in all_industry_stocks.items():
-        for stock in stocks_data:
-            if stock['代號'] not in all_tickers:
-                all_tickers.append(stock['代號'])
-    for ticker in all_tickers[:60]:
-        change_info = get_stock_price_change(ticker, days_back)
-        if abs(change_info["change_pct"]) >= 10:
-            data = fetch_robust_data(ticker)
-            if data:
-                price_change_stocks.append({
-                    "ticker": ticker,
-                    "name": data["名稱"],
-                    "change_pct": change_info["change_pct"],
-                    "current_price": change_info["current_price"],
-                    "prev_price": change_info["prev_price"],
-                    "score": data["綜合分數"]
-                })
-        time.sleep(0.05)
-    if price_change_stocks:
-        up_stocks = [s for s in price_change_stocks if s["change_pct"] > 0]
-        down_stocks = [s for s in price_change_stocks if s["change_pct"] < 0]
-        up_stocks.sort(key=lambda x: x["change_pct"], reverse=True)
-        down_stocks.sort(key=lambda x: x["change_pct"])
-        if up_stocks:
-            story.append(Paragraph("<b>Upward Movement (>+10%):</b>", subheading_style))
-            for s in up_stocks[:5]:
-                story.append(Paragraph(f"  - {s['ticker']} - {s['name']}: +{s['change_pct']:.1f}% (from ${s['prev_price']:.2f} to ${s['current_price']:.2f}) (Score: {s['score']}/100)", normal_style))
-        if down_stocks:
-            story.append(Paragraph("<b>Downward Movement (<-10%):</b>", subheading_style))
-            for s in down_stocks[:5]:
-                story.append(Paragraph(f"  - {s['ticker']} - {s['name']}: {s['change_pct']:.1f}% (from ${s['prev_price']:.2f} to ${s['current_price']:.2f}) (Score: {s['score']}/100)", normal_style))
-    else:
-        story.append(Paragraph(f"No stocks with significant price movement detected (±10%) in the {period_name.lower()} scan.", normal_style))
-    story.append(Spacer(1, 0.08*inch))
-    story.append(Paragraph(f"6. Market Context & Movement Analysis ({period_name})", heading_style))
-    story.append(Paragraph("<b>Current Market Context:</b>", subheading_style))
-    economic_context = get_economic_context()
-    story.append(Paragraph(economic_context, normal_style))
-    story.append(Spacer(1, 0.05*inch))
-    if price_change_stocks:
-        story.append(Paragraph("<b>Price Movement Analysis with Data:</b>", subheading_style))
-        for s in price_change_stocks[:5]:
-            story.append(Paragraph(f"<b>{s['ticker']}: {s['change_pct']:+.1f}% (from ${s['prev_price']:.2f} to ${s['current_price']:.2f})</b>", normal_style))
-            story.append(Paragraph(f"  {get_common_change_reasons(s['change_pct'])}", normal_style))
-            story.append(Spacer(1, 0.03*inch))
-    else:
-        story.append(Paragraph("<b>Price Movement Analysis:</b>", subheading_style))
-        story.append(Paragraph(f"No significant price movements detected in the {period_name.lower()} scan. The market may be in a consolidation phase or awaiting catalysts.", normal_style))
-        story.append(Paragraph("<b>Typical causes for price movements when they occur:</b>", normal_style))
-        story.append(Paragraph("  - Earnings announcements (beat/miss)", normal_style))
-        story.append(Paragraph("  - Guidance updates (positive/negative)", normal_style))
-        story.append(Paragraph("  - Analyst rating changes (upgrade/downgrade)", normal_style))
-        story.append(Paragraph("  - Sector-wide trends or regulatory news", normal_style))
-        story.append(Paragraph("  - Macroeconomic data releases (CPI, Jobs, Fed decisions)", normal_style))
-    story.append(Spacer(1, 0.08*inch))
-    story.append(Spacer(1, 0.15*inch))
-    disclaimer = '<para><font size="7" color="gray">DISCLAIMER: This report is for informational purposes only. Not investment advice. Market conditions change rapidly. Data source: Yahoo Finance. Past performance does not guarantee future results.</font></para>'
-    story.append(Paragraph(disclaimer, small_style))
-    doc.build(story)
-    buffer.seek(0)
-    return buffer.getvalue()
-
-# 获取行业股票（使用 INDUSTRY_PEERS）
 def get_industry_stocks(industry):
     if industry in INDUSTRY_PEERS:
         return INDUSTRY_PEERS[industry][:10]
     industry_lower = industry.lower()
-    # 后备关键字匹配
     if "semiconductor" in industry_lower:
         return ["NVDA", "AVGO", "AMD", "TXN", "INTC", "QCOM", "MU", "ADI", "MRVL", "ON"]
     elif "software" in industry_lower:
@@ -1719,44 +1893,203 @@ def get_stock_sector_industry(ticker: str) -> tuple:
     except Exception:
         return ("", "")
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=7200, show_spinner=False)
 def fetch_batch_data(tickers: List[str]) -> List[Dict]:
-    results = []
-    for ticker in tickers:
-        data = fetch_robust_data(ticker)
-        if data:
-            results.append(data)
-        time.sleep(0.05)
-    return results
+    """多執行緒並行抓取同業數據（比單執行緒逐隻抓快約 8 倍）"""
+    if not tickers:
+        return []
+    unique_tickers = list(dict.fromkeys([t.strip().upper() for t in tickers if t]))
+    bulk_metrics = prefetch_bulk_price_metrics(tuple(unique_tickers))
+    results_map = {}
 
-# 注意：这里移除了 @st.cache_data，因为进度条参数导致缓存冲突，且行业排名只需计算一次
-def get_industry_average_scores(_progress_placeholder=None):
-    industry_scores = []
-    total_industries = sum(len(industries) for industries in SECTOR_INDUSTRY_MAP_EN.values())
-    processed = 0
+    def _worker(t):
+        m = bulk_metrics.get(t, {})
+        return t, fetch_robust_data(t, precomputed_obv=m.get("obv_trend"), precomputed_sma150=m.get("sma150"))
+
+    with ThreadPoolExecutor(max_workers=10) as executor:
+        futures = [executor.submit(_worker, t) for t in unique_tickers]
+        for fut in as_completed(futures):
+            try:
+                t, data = fut.result()
+                if data:
+                    results_map[t] = data
+            except Exception:
+                pass
+
+    return [results_map[t] for t in unique_tickers if t in results_map]
+
+@st.cache_data(ttl=7200, show_spinner=False)
+def compute_all_market_snapshot() -> tuple:
+    """一次過並行掃描所有板塊與行業，供「C. 最佳板塊及行業」與「日報/週報/月報」共用快取"""
+    all_tickers_set = set()
+    industry_to_tickers = {}
     for sector_en, industries in SECTOR_INDUSTRY_MAP_EN.items():
         for industry in industries:
-            processed += 1
-            if _progress_placeholder is not None:
-                _progress_placeholder.progress(processed / total_industries, 
-                                               text=f"正在分析 {industry} ({processed}/{total_industries})")
             stocks = get_industry_stocks(industry)
-            if stocks:
-                try:
-                    data_list = fetch_batch_data(stocks)
-                    if data_list:
-                        avg_score = sum(d['綜合分數'] for d in data_list) / len(data_list)
-                        industry_scores.append({
-                            "sector": sector_en,
-                            "industry": industry,
-                            "avg_score": avg_score,
-                            "stock_count": len(data_list)
-                        })
-                except Exception as e:
-                    print(f"Error processing {industry}: {e}")
-            time.sleep(0.05)
+            industry_to_tickers[(sector_en, industry)] = stocks
+            all_tickers_set.update(stocks)
+
+    all_unique_tickers = sorted(all_tickers_set)
+    # 1. 一次批次下載所有價格與成交量歷史（包含 SMA150、OBV 與 1/5/20 日漲跌幅）
+    bulk_metrics = prefetch_bulk_price_metrics(tuple(all_unique_tickers))
+
+    # 2. 多執行緒並行獲取所有不重複股票的評分資料
+    all_stock_data = {}
+    def _fetch_one(t):
+        m = bulk_metrics.get(t, {})
+        return t, fetch_robust_data(t, precomputed_obv=m.get("obv_trend"), precomputed_sma150=m.get("sma150"))
+
+    with ThreadPoolExecutor(max_workers=12) as executor:
+        futures = [executor.submit(_fetch_one, t) for t in all_unique_tickers]
+        for fut in as_completed(futures):
+            try:
+                t, d = fut.result()
+                if d:
+                    all_stock_data[t] = d
+            except Exception:
+                pass
+
+    # 3. 彙整各行業平均分
+    industry_scores = []
+    all_industry_stocks = {}
+    for (sector_en, industry), stocks in industry_to_tickers.items():
+        data_list = [all_stock_data[t] for t in stocks if t in all_stock_data]
+        if data_list:
+            avg_score = sum(d['綜合分數'] for d in data_list) / len(data_list)
+            industry_scores.append({
+                "sector": sector_en,
+                "industry": industry,
+                "avg_score": avg_score,
+                "stock_count": len(data_list)
+            })
+            all_industry_stocks[industry] = data_list
+
     industry_scores.sort(key=lambda x: x["avg_score"], reverse=True)
+    return industry_scores, all_industry_stocks, all_stock_data, bulk_metrics
+
+def get_industry_average_scores(_progress_placeholder=None):
+    if _progress_placeholder is not None:
+        _progress_placeholder.progress(0.25, text="正在並行下載全市場 71 個行業數據（約需 15-30 秒）...")
+    industry_scores, _, _, _ = compute_all_market_snapshot()
+    if _progress_placeholder is not None:
+        _progress_placeholder.progress(1.0, text="載入完成！")
     return industry_scores
+
+@st.cache_data(ttl=7200, show_spinner=False)
+def generate_market_report(period_name: str, days_back: int) -> bytes:
+    """共用全市場快取快照生成美股日報/週報/月報（不再重複抓資料）"""
+    industry_scores, all_industry_stocks, all_stock_data, bulk_metrics = compute_all_market_snapshot()
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=letter, topMargin=0.5*inch, bottomMargin=0.5*inch, leftMargin=0.5*inch, rightMargin=0.5*inch)
+    styles = getSampleStyleSheet()
+    story = []
+    title_style = ParagraphStyle('DailyTitle', parent=styles['Heading1'], fontSize=22, textColor=colors.HexColor('#1a365d'), spaceAfter=10, spaceBefore=5, alignment=1)
+    heading_style = ParagraphStyle('DailyHeading', parent=styles['Heading2'], fontSize=14, textColor=colors.HexColor('#2c5282'), spaceAfter=6, spaceBefore=8)
+    subheading_style = ParagraphStyle('SubHeading', parent=styles['Heading3'], fontSize=12, textColor=colors.HexColor('#3182ce'), spaceAfter=4, spaceBefore=5)
+    normal_style = ParagraphStyle('DailyNormal', parent=styles['Normal'], fontSize=9, spaceAfter=3, spaceBefore=1)
+    small_style = ParagraphStyle('Small', parent=styles['Normal'], fontSize=7, spaceAfter=1, spaceBefore=1)
+    report_date = datetime.now().strftime("%Y-%m-%d")
+    story.append(Paragraph(f"Grow Knowledge · Professional US Stock {period_name}", title_style))
+    story.append(Paragraph(f"Report Date: {report_date}", normal_style))
+    story.append(Spacer(1, 0.15*inch))
+
+    story.append(Paragraph(f"1. Top Performing Industries ({period_name})", heading_style))
+    if industry_scores:
+        for i, ind in enumerate(industry_scores[:5]):
+            story.append(Paragraph(f"{i+1}. {ind['industry']} ({ind['sector']}) - Average Score: {ind['avg_score']:.1f}/100", normal_style))
+    else:
+        story.append(Paragraph("Data unavailable at this time.", normal_style))
+    story.append(Spacer(1, 0.08*inch))
+
+    story.append(Paragraph(f"2. Industries with Average Score > 60 ({period_name})", heading_style))
+    high_score_industries = [ind for ind in industry_scores if ind["avg_score"] > 60] if industry_scores else []
+    if high_score_industries:
+        for ind in high_score_industries[:10]:
+            story.append(Paragraph(f"- {ind['industry']} ({ind['sector']}): {ind['avg_score']:.1f}/100", normal_style))
+    else:
+        story.append(Paragraph("No industries with average score above 60 at this time.", normal_style))
+    story.append(Spacer(1, 0.08*inch))
+
+    story.append(Paragraph(f"3. High-Score Stocks (>80 points) - {period_name}", heading_style))
+    unique_high_score = [s for s in all_stock_data.values() if s['綜合分數'] >= 80]
+    unique_high_score.sort(key=lambda x: x["綜合分數"], reverse=True)
+    if unique_high_score:
+        for stock in unique_high_score[:15]:
+            story.append(Paragraph(f"- {stock['代號']} - {stock['名稱']}: {stock['綜合分數']}/100 ({stock['評級']})", normal_style))
+    else:
+        story.append(Paragraph("No stocks with score above 80 at this time.", normal_style))
+    story.append(Spacer(1, 0.08*inch))
+
+    story.append(Paragraph(f"4. Analysis of High-Score Stocks ({period_name})", heading_style))
+    if unique_high_score:
+        for stock in unique_high_score[:5]:
+            story.append(Paragraph(f"<b>{stock['代號']} - {stock['名稱']} (Score: {stock['綜合分數']}/100)</b>", subheading_style))
+            reasons = [f"  - {item}" for item in stock['good_items'][:4]]
+            if reasons:
+                story.append(Paragraph("<br/>".join(reasons), normal_style))
+            else:
+                story.append(Paragraph("  Strong fundamentals with high profitability and healthy financial ratios.", normal_style))
+            story.append(Spacer(1, 0.05*inch))
+    else:
+        story.append(Paragraph("No high-score stocks available for detailed analysis.", normal_style))
+    story.append(Spacer(1, 0.08*inch))
+
+    story.append(Paragraph(f"5. Stocks with Significant Price Movement ({period_name})", heading_style))
+    price_change_stocks = []
+    for ticker, data in all_stock_data.items():
+        m = bulk_metrics.get(ticker, {})
+        change_info = m.get("changes", {}).get(days_back)
+        if change_info and abs(change_info["change_pct"]) >= 10:
+            price_change_stocks.append({
+                "ticker": ticker,
+                "name": data["名稱"],
+                "change_pct": change_info["change_pct"],
+                "current_price": change_info["current_price"],
+                "prev_price": change_info["prev_price"],
+                "score": data["綜合分數"]
+            })
+
+    if price_change_stocks:
+        up_stocks = sorted([s for s in price_change_stocks if s["change_pct"] > 0], key=lambda x: x["change_pct"], reverse=True)
+        down_stocks = sorted([s for s in price_change_stocks if s["change_pct"] < 0], key=lambda x: x["change_pct"])
+        if up_stocks:
+            story.append(Paragraph("<b>Upward Movement (>+10%):</b>", subheading_style))
+            for s in up_stocks[:5]:
+                story.append(Paragraph(f"  - {s['ticker']} - {s['name']}: +{s['change_pct']:.1f}% (from ${s['prev_price']:.2f} to ${s['current_price']:.2f}) (Score: {s['score']}/100)", normal_style))
+        if down_stocks:
+            story.append(Paragraph("<b>Downward Movement (<-10%):</b>", subheading_style))
+            for s in down_stocks[:5]:
+                story.append(Paragraph(f"  - {s['ticker']} - {s['name']}: {s['change_pct']:.1f}% (from ${s['prev_price']:.2f} to ${s['current_price']:.2f}) (Score: {s['score']}/100)", normal_style))
+    else:
+        story.append(Paragraph(f"No stocks with significant price movement detected (±10%) in the {period_name.lower()} scan.", normal_style))
+    story.append(Spacer(1, 0.08*inch))
+
+    story.append(Paragraph(f"6. Market Context & Movement Analysis ({period_name})", heading_style))
+    story.append(Paragraph("<b>Current Market Context:</b>", subheading_style))
+    story.append(Paragraph(get_economic_context(), normal_style))
+    story.append(Spacer(1, 0.05*inch))
+    if price_change_stocks:
+        story.append(Paragraph("<b>Price Movement Analysis with Data:</b>", subheading_style))
+        for s in price_change_stocks[:5]:
+            story.append(Paragraph(f"<b>{s['ticker']}: {s['change_pct']:+.1f}% (from ${s['prev_price']:.2f} to ${s['current_price']:.2f})</b>", normal_style))
+            story.append(Paragraph(f"  {get_common_change_reasons(s['change_pct'])}", normal_style))
+            story.append(Spacer(1, 0.03*inch))
+    else:
+        story.append(Paragraph("<b>Price Movement Analysis:</b>", subheading_style))
+        story.append(Paragraph(f"No significant price movements detected in the {period_name.lower()} scan. The market may be in a consolidation phase or awaiting catalysts.", normal_style))
+        story.append(Paragraph("<b>Typical causes for price movements when they occur:</b>", normal_style))
+        story.append(Paragraph("  - Earnings announcements (beat/miss)", normal_style))
+        story.append(Paragraph("  - Guidance updates (positive/negative)", normal_style))
+        story.append(Paragraph("  - Analyst rating changes (upgrade/downgrade)", normal_style))
+        story.append(Paragraph("  - Sector-wide trends or regulatory news", normal_style))
+        story.append(Paragraph("  - Macroeconomic data releases (CPI, Jobs, Fed decisions)", normal_style))
+    story.append(Spacer(1, 0.2*inch))
+    disclaimer = '<para><font size="7" color="gray">DISCLAIMER: This report is for informational purposes only. Not investment advice. Market conditions change rapidly. Data source: Yahoo Finance. Past performance does not guarantee future results.</font></para>'
+    story.append(Paragraph(disclaimer, small_style))
+    doc.build(story)
+    buffer.seek(0)
+    return buffer.getvalue()
 
 # ==========================================
 # 10. Session State 初始化
@@ -1789,8 +2122,6 @@ if 'industry_rankings_loading_started' not in st.session_state:
     st.session_state.industry_rankings_loading_started = False
 if 'right_panel_mode' not in st.session_state:
     st.session_state.right_panel_mode = "stock"
-
-# 新增：用于记住 B 部分的选择
 if 'b_sector' not in st.session_state:
     st.session_state.b_sector = "Technology"
 if 'b_industry' not in st.session_state:
@@ -1802,7 +2133,7 @@ sector_display = [f"{zh} / {en}" for zh, en in zip(sector_options_zh, sector_opt
 sector_map = {f"{zh} / {en}": en for zh, en in zip(sector_options_zh, sector_options_en)}
 
 # ==========================================
-# 11. 侧边栏（A、B、C 模块）
+# 11. 側邊欄（A、B、C 模組）
 # ==========================================
 with st.sidebar:
     st.markdown("""
@@ -1817,15 +2148,13 @@ with st.sidebar:
     if st.session_state.show_instructions:
         st.markdown("""
         **📖 使用說明**
-        - 輸入股票代號查看分析（右侧显示个股报告）
-        - 選擇板塊和行業，點擊「更新同業名單」查看詳細同業對照（右侧显示表格）
-        - 點擊「載入行業排名」載入所有行業平均分數（需2-3分鐘），加载期间无法操作其他模块
+        - 輸入股票代號查看分析（右側顯示個股報告）
+        - 選擇板塊和行業，點擊「更新同業名單」查看詳細同業對照（右側顯示表格）
+        - 點擊「載入行業排名」載入所有行業平均分數（首次約需 15-30 秒，載入後快取 2 小時）
         """)
     st.markdown("---")
     
-    # ==========================================
-    # A. 個股分析（支援 ENTER 鍵）
-    # ==========================================
+    # A. 個股分析
     st.markdown("""
     <div class="section-header-a">
         A. 個股分析 📌
@@ -1839,7 +2168,6 @@ with st.sidebar:
         st.text_input("輸入代號 / stock name", value=st.session_state.current_ticker, disabled=True)
         st.button("🚀 更新結果 / refresh", use_container_width=True, disabled=True)
     else:
-        # 使用 form 來支援 ENTER 鍵
         with st.form(key="ticker_form"):
             u_input = st.text_input("輸入代號 / stock name", value=st.session_state.current_ticker).upper()
             submit_button = st.form_submit_button("🚀 更新結果 / refresh", use_container_width=True)
@@ -1861,9 +2189,7 @@ with st.sidebar:
                 st.rerun()
     st.markdown("---")
     
-    # ==========================================
-    # B. 我想尋寶（記住上次選擇）
-    # ==========================================
+    # B. 我想尋寶
     st.markdown("""
     <div class="section-header-b">
         B. 我想尋寶 🔎
@@ -1871,28 +2197,25 @@ with st.sidebar:
     </div>
     """, unsafe_allow_html=True)
     
-    # 板塊選擇（記住上次選擇）
     sector_options_en = list(SECTOR_INDUSTRY_MAP_EN.keys())
     sector_index = sector_options_en.index(st.session_state.b_sector) if st.session_state.b_sector in sector_options_en else 0
     selected_sector = st.selectbox("選擇板塊 / sectors", sector_options_en, index=sector_index, disabled=loading)
     st.session_state.b_sector = selected_sector
     
-    # 行業選擇（記住上次選擇）
     industries = SECTOR_INDUSTRY_MAP_EN[selected_sector]
     industry_index = industries.index(st.session_state.b_industry) if st.session_state.b_industry in industries else 0
     selected_industry = st.selectbox("選擇行業 / industries", industries, index=industry_index, disabled=loading)
     st.session_state.b_industry = selected_industry
     
-    # 當行業改變時自動載入（非 loading 狀態）
     if not loading and selected_industry != st.session_state.last_industry:
         st.session_state.last_industry = selected_industry
-        with st.spinner("載入中..."):
+        with st.spinner("並行載入同業中..."):
             st.session_state.current_industry_stocks = get_industry_stocks(selected_industry)
             st.session_state.current_industry_data = fetch_batch_data(st.session_state.current_industry_stocks)
         st.rerun()
     
     if st.button("🔄 更新同業名單 / related industry stocks", use_container_width=True, disabled=loading):
-        with st.spinner("獲取中..."):
+        with st.spinner("並行獲取中..."):
             st.session_state.current_industry_stocks = get_industry_stocks(selected_industry)
             st.session_state.current_industry_data = fetch_batch_data(st.session_state.current_industry_stocks)
         st.success(f"已獲取 {len(st.session_state.current_industry_data)} 支股票")
@@ -1911,9 +2234,7 @@ with st.sidebar:
         """, unsafe_allow_html=True)
     st.markdown("---")
     
-    # ==========================================
     # C. 最佳板塊及行業
-    # ==========================================
     st.markdown("""
     <div class="section-header-c">
         C. 最佳板塊及行業 🏆
@@ -1953,12 +2274,7 @@ with st.sidebar:
         industry_scores = st.session_state.industry_scores
         st.markdown("**📊 行業平均分數排名 (前10名)**")
         for i, ind in enumerate(industry_scores[:10]):
-            if ind['avg_score'] >= 70:
-                icon = "🟢"
-            elif ind['avg_score'] >= 55:
-                icon = "🟡"
-            else:
-                icon = "🔴"
+            icon = "🟢" if ind['avg_score'] >= 70 else ("🟡" if ind['avg_score'] >= 55 else "🔴")
             st.markdown(f"""
             <div style="margin-bottom: 8px; padding: 5px; border-bottom: 1px solid rgba(0,0,0,0.1);">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -1981,10 +2297,10 @@ with st.sidebar:
             st.cache_data.clear()
             st.rerun()
     elif not loading:
-        st.info("💡 點擊上方按鈕載入行業排名數據（首次載入約需2-3分鐘，之後會快取2小時）")
+        st.info("💡 點擊上方按鈕載入行業排名數據（首次並行載入約需 15-30 秒，之後會快取 2 小時）")
 
 # ==========================================
-# 12. 右侧主区域（根据模式显示内容，保留原有标题）
+# 12. 右側主區域
 # ==========================================
 st.markdown(f"""
 <div class="right-top-logo">
@@ -1995,7 +2311,7 @@ st.markdown(f"""
 </div>
 """, unsafe_allow_html=True)
 
-# 模式1：个股分析
+# 模式1：個股分析
 if st.session_state.right_panel_mode == "stock":
     st.markdown("""
     <div class="report-header-a">
@@ -2008,7 +2324,7 @@ if st.session_state.right_panel_mode == "stock":
         status.update(label="獲取資料...", state="running")
         main_data = fetch_robust_data(st.session_state.current_ticker)
         if main_data:
-            status.update(label="生成圖表...", state="running")
+            status.update(label="計算量化指標...", state="running")
             hist = get_history_data(st.session_state.current_ticker, "1y")
             if not hist.empty and len(hist) >= 20:
                 rsi = calculate_rsi(hist['Close'])
@@ -2031,14 +2347,7 @@ if st.session_state.right_panel_mode == "stock":
                     bb_upper, bb_lower, bb_sma, bb_width_history,
                     sma_150_value=sma150_value, current_price=current_price
                 )
-                volume_rvol_img = create_volume_rvol_chart(hist)
-                dmi_img = create_dmi_chart(hist)
-                rsi_img = create_rsi_chart(hist)
-                macd_img = create_macd_chart(hist)
-                cci_img = create_cci_chart(hist, period=20)
-                bb_img = create_bollinger_chart(hist)
             else:
-                volume_rvol_img = dmi_img = rsi_img = macd_img = cci_img = bb_img = None
                 trading_score = 50
                 recommendation = "沒有明顯訊號 / No Clear Signal"
                 rec_color = "#FFA500"
@@ -2056,7 +2365,6 @@ if st.session_state.right_panel_mode == "stock":
         
         create_section_header("💰", "價值投資交易評分系統", "Value Investing Trading Score System")
         
-        # 專業總分和診斷詳情（無論分數高低都顯示）
         col_score, col_tips = st.columns([1, 2])
         bg = main_data['顏色']
         with col_score:
@@ -2078,7 +2386,6 @@ if st.session_state.right_panel_mode == "stock":
                 for item in main_data['bad_items'][:10]: 
                     st.markdown(f"<p class='bad-item'>{item}</p>", unsafe_allow_html=True)
         
-        # 根據分數決定是否顯示量化交易、圖表、ATR
         if main_data['綜合分數'] < 60:
             st.warning(f"""
             ⚠️ **根據價值投資交易評分系統，您所選的股票 ({main_data['代號']}) 綜合分數為 {main_data['綜合分數']}/100，未能達到最低標準 (60分)。**
@@ -2093,11 +2400,7 @@ if st.session_state.right_panel_mode == "stock":
             show_advanced = True
             st.divider()
         
-        # 只有分數 >= 60 才顯示以下內容
         if show_advanced:
-            # ==========================================
-            # 🎯 量化交易評分系統
-            # ==========================================
             create_section_header("🎯", "量化交易評分系統", "Quantitative Trading Score System")
             
             col_score_left, col_status_mid, col_radar_right = st.columns([1, 1, 1])
@@ -2135,30 +2438,24 @@ if st.session_state.right_panel_mode == "stock":
             with col_radar_right:
                 st.markdown("##### 📊 技術分析雷達圖 / Radar Chart")
                 if details and len(details) > 0:
-                    dmi_data = details.get("DMI", {})
-                    macd_data = details.get("MACD", {})
-                    rsi_data = details.get("RSI", {})
-                    cci_data = details.get("CCI", {})
-                    rvol_data = details.get("RVOL", {})
-                    sma150_data = details.get("SMA150", {})
-                    bb_data = details.get("BB", {})
-                    dmi_score = dmi_data.get("score", 0)
-                    macd_score = macd_data.get("score", 0)
-                    rsi_score = rsi_data.get("score", 0)
-                    cci_score = cci_data.get("score", 0)
-                    rvol_score = rvol_data.get("score", 0)
-                    sma150_score = sma150_data.get("score", 0)
-                    bb_score = bb_data.get("score", 0)
+                    dmi_score = details.get("DMI", {}).get("score", 0)
+                    macd_score = details.get("MACD", {}).get("score", 0)
+                    rsi_score = details.get("RSI", {}).get("score", 0)
+                    cci_score = details.get("CCI", {}).get("score", 0)
+                    rvol_score = details.get("RVOL", {}).get("score", 0)
+                    sma150_score = details.get("SMA150", {}).get("score", 0)
+                    bb_score = details.get("BB", {}).get("score", 0)
                     dmi_max, macd_max, rsi_max, cci_max, rvol_max, sma150_max, bb_max = 25, 20, 10, 10, 15, 10, 10
-                    dmi_pct = (dmi_score / dmi_max) * 100
-                    macd_pct = (macd_score / macd_max) * 100
-                    rsi_pct = (rsi_score / rsi_max) * 100
-                    cci_pct = (cci_score / cci_max) * 100
-                    rvol_pct = (rvol_score / rvol_max) * 100
-                    sma150_pct = (sma150_score / sma150_max) * 100
-                    bb_pct = (bb_score / bb_max) * 100
                     categories = ['DMI\n(25)', 'MACD\n(20)', 'RSI\n(10)', 'CCI\n(10)', 'RVOL\n(15)', 'SMA150\n(10)', 'BB\n(10)']
-                    values = [dmi_pct, macd_pct, rsi_pct, cci_pct, rvol_pct, sma150_pct, bb_pct]
+                    values = [
+                        (dmi_score / dmi_max) * 100,
+                        (macd_score / macd_max) * 100,
+                        (rsi_score / rsi_max) * 100,
+                        (cci_score / cci_max) * 100,
+                        (rvol_score / rvol_max) * 100,
+                        (sma150_score / sma150_max) * 100,
+                        (bb_score / bb_max) * 100
+                    ]
                     plt.close('all')
                     fig = plt.figure(figsize=(5, 5))
                     ax = fig.add_subplot(111, projection='polar')
@@ -2175,7 +2472,7 @@ if st.session_state.right_panel_mode == "stock":
                     ax.grid(True, alpha=0.3)
                     plt.tight_layout()
                     buf = io.BytesIO()
-                    plt.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+                    plt.savefig(buf, format='png', dpi=130, bbox_inches='tight')
                     plt.close()
                     buf.seek(0)
                     st.image(buf, use_container_width=True)
@@ -2185,7 +2482,7 @@ if st.session_state.right_panel_mode == "stock":
                 else:
                     st.info("⚠️ 技術分析數據不足，無法生成雷達圖。")
             
-            # ATR 交易計劃（技術總分 >= 70 時顯示）
+            trading_plan = None
             if trading_score >= 70:
                 current_price = hist['Close'].iloc[-1] if not hist.empty else 0
                 if current_atr > 0 and current_price > 0:
@@ -2198,60 +2495,49 @@ if st.session_state.right_panel_mode == "stock":
             
             st.divider()
             
-            # ==========================================
-            # 📈 圖表技術分析
-            # ==========================================
             create_section_header("📈", "圖表技術分析", "Technical Analysis")
             
             period_options = {"1 個月 / 1 mo": "1mo", "3 個月 / 3 mo": "3mo", "6 個月 / 6 mo": "6mo", "1 年 / 1 yr": "1y"}
             selected_period_label = st.selectbox("選擇週期 / Select cycle", list(period_options.keys()), index=3)
             st.session_state.chart_period = period_options[selected_period_label]
-            hist = get_history_data(st.session_state.current_ticker, st.session_state.chart_period)
-            if not hist.empty and len(hist) >= 20:
-                volume_rvol_img = create_volume_rvol_chart(hist)
-                dmi_img = create_dmi_chart(hist)
-                rsi_img = create_rsi_chart(hist)
-                macd_img = create_macd_chart(hist)
-                cci_img = create_cci_chart(hist, period=20)
-                bb_img = create_bollinger_chart(hist)
-            else:
-                volume_rvol_img = dmi_img = rsi_img = macd_img = cci_img = bb_img = None
+
+            chart_img = create_candlestick_chart(st.session_state.current_ticker, st.session_state.chart_period)
+            tech_charts = create_all_technical_charts(st.session_state.current_ticker, st.session_state.chart_period)
             
             tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(["📊 陰陽燭圖", "📈 成交量+RVOL", "📉 DMI", "🎯 RSI", "📉 MACD", "📊 CCI", "📈 保力加通道"])
             with tab1:
-                chart_img = create_candlestick_chart(st.session_state.current_ticker, st.session_state.chart_period)
                 if chart_img:
                     st.image(chart_img, use_container_width=True)
                 else:
                     st.warning("無法生成陰陽燭圖")
             with tab2:
-                if volume_rvol_img:
-                    st.image(volume_rvol_img, use_container_width=True)
+                if tech_charts["vol"]:
+                    st.image(tech_charts["vol"], use_container_width=True)
                 else:
                     st.warning("無法生成成交量圖")
             with tab3:
-                if dmi_img:
-                    st.image(dmi_img, use_container_width=True)
+                if tech_charts["dmi"]:
+                    st.image(tech_charts["dmi"], use_container_width=True)
                 else:
                     st.warning("無法生成 DMI 圖表")
             with tab4:
-                if rsi_img:
-                    st.image(rsi_img, use_container_width=True)
+                if tech_charts["rsi"]:
+                    st.image(tech_charts["rsi"], use_container_width=True)
                 else:
                     st.warning("無法生成 RSI 圖表")
             with tab5:
-                if macd_img:
-                    st.image(macd_img, use_container_width=True)
+                if tech_charts["macd"]:
+                    st.image(tech_charts["macd"], use_container_width=True)
                 else:
                     st.warning("無法生成 MACD 圖表")
             with tab6:
-                if cci_img:
-                    st.image(cci_img, use_container_width=True)
+                if tech_charts["cci"]:
+                    st.image(tech_charts["cci"], use_container_width=True)
                 else:
                     st.warning("無法生成 CCI 圖表")
             with tab7:
-                if bb_img:
-                    st.image(bb_img, use_container_width=True)
+                if tech_charts["bb"]:
+                    st.image(tech_charts["bb"], use_container_width=True)
                 else:
                     st.warning("無法生成保力加通道圖表")
             
@@ -2262,31 +2548,40 @@ if st.session_state.right_panel_mode == "stock":
             with col2:
                 if st.button("📄 生成 PDF 報告", use_container_width=True):
                     with st.spinner("生成中..."):
-                        pdf_bytes = generate_pdf_report(st.session_state.current_ticker, main_data, st.session_state.current_industry_data, chart_img, st.session_state.chart_period)
-                        st.download_button(label="✅ 下載 PDF", data=pdf_bytes, file_name=f"{main_data['代號']}_report.pdf", mime="application/pdf", key="pdf_download", use_container_width=True)
+                        pdf_bytes = generate_pdf_report(
+                            st.session_state.current_ticker, 
+                            main_data, 
+                            st.session_state.current_industry_data, 
+                            chart_img, 
+                            st.session_state.chart_period,
+                            trading_plan=trading_plan,
+                            trading_score=trading_score
+                        )
+                        st.download_button(label="✅ 下載 PDF", data=pdf_bytes, file_name=f"{main_data['代號']}_report.pdf", 
+                                           mime="application/pdf", key="pdf_download", use_container_width=True)
                         st.success("PDF 已生成！")
             with col3:
                 if st.button("📰 美股日報", use_container_width=True):
-                    with st.spinner("Generating daily report..."):
+                    with st.spinner("並行掃描全市場生成日報中（首次約 20-35 秒）..."):
                         daily_report_pdf = generate_market_report("Daily Report (1-Day Change)", 1)
                         st.download_button(label="✅ Download Daily Report", data=daily_report_pdf, file_name=f"US_Stock_Daily_Report_{datetime.now().strftime('%Y%m%d')}.pdf", mime="application/pdf", key="daily_report_download", use_container_width=True)
                         st.success("Daily report generated!")
             with col4:
                 if st.button("📅 美股週報", use_container_width=True):
-                    with st.spinner("Generating weekly report..."):
+                    with st.spinner("並行掃描全市場生成週報中（首次約 20-35 秒）..."):
                         weekly_report_pdf = generate_market_report("Weekly Report (5-Day Change)", 5)
                         st.download_button(label="✅ Download Weekly Report", data=weekly_report_pdf, file_name=f"US_Stock_Weekly_Report_{datetime.now().strftime('%Y%m%d')}.pdf", mime="application/pdf", key="weekly_report_download", use_container_width=True)
                         st.success("Weekly report generated!")
             with col5:
                 if st.button("📆 美股月報", use_container_width=True):
-                    with st.spinner("Generating monthly report..."):
+                    with st.spinner("並行掃描全市場生成月報中（首次約 20-35 秒）..."):
                         monthly_report_pdf = generate_market_report("Monthly Report (20-Day Change)", 20)
                         st.download_button(label="✅ Download Monthly Report", data=monthly_report_pdf, file_name=f"US_Stock_Monthly_Report_{datetime.now().strftime('%Y%m%d')}.pdf", mime="application/pdf", key="monthly_report_download", use_container_width=True)
                         st.success("Monthly report generated!")
     else:
         st.error(f"無法獲取 {st.session_state.current_ticker} 的數據")
 
-# 模式2：同业对比
+# 模式2：同業對比
 elif st.session_state.right_panel_mode == "peer":
     st.markdown("""
     <div class="peer-header-b">
@@ -2309,7 +2604,7 @@ elif st.session_state.right_panel_mode == "peer":
             st.session_state.right_panel_mode = "stock"
             st.rerun()
 
-# 模式3：行业排名
+# 模式3：行業排名
 elif st.session_state.right_panel_mode == "ranking":
     st.markdown("""
     <div class="report-header-a">
@@ -2321,12 +2616,7 @@ elif st.session_state.right_panel_mode == "ranking":
         st.markdown("**📊 行業平均分數排名 (前10名)**")
         industry_scores = st.session_state.industry_scores
         for i, ind in enumerate(industry_scores[:10]):
-            if ind['avg_score'] >= 70:
-                icon = "🟢"
-            elif ind['avg_score'] >= 55:
-                icon = "🟡"
-            else:
-                icon = "🔴"
+            icon = "🟢" if ind['avg_score'] >= 70 else ("🟡" if ind['avg_score'] >= 55 else "🔴")
             st.markdown(f"""
             <div style="margin-bottom: 8px; padding: 5px; border-bottom: 1px solid rgba(0,0,0,0.1);">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -2358,7 +2648,3 @@ st.markdown("""
     數據來源：Yahoo Finance
 </div>
 """, unsafe_allow_html=True)
-
-if 'sel_sector_en' in locals() and 'sel_ind_en' in locals():
-    current_sector_zh = [zh for zh, en in zip(sector_options_zh, sector_options_en) if en == sel_sector_en][0]
-    st.caption(f"✅ 就緒 | 板塊: {current_sector_zh} | 行業: {sel_ind_en} | 同業數: {len(st.session_state.current_industry_data)}")
